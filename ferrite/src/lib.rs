@@ -1,4 +1,5 @@
 pub mod cli;
+pub mod gate;
 pub mod ml;
 pub mod parts_bin;
 pub mod pcb;
@@ -48,7 +49,7 @@ fn dispatch(args: Cli) -> Result<()> {
             net,
             no_ml,
         } => cmd_route(&r#in, out.as_deref(), layers, incremental, net, no_ml, args.json),
-        Command::Gate { .. } => unimplemented!("ferrite gate"),
+        Command::Gate { r#in } => cmd_gate(&r#in, args.json),
         Command::Export { .. } => unimplemented!("ferrite export"),
         Command::Parts { .. } => unimplemented!("ferrite parts"),
         Command::Skills { .. } => unimplemented!("ferrite skills"),
@@ -111,6 +112,34 @@ fn cmd_place(
             report.edge_overflows,
             report.hpwl_mm
         );
+    }
+    Ok(())
+}
+
+fn cmd_gate(input: &std::path::Path, json: bool) -> Result<()> {
+    let report = gate::run_drc(input)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "board": input.display().to_string(),
+            "unconnected_items": report.unconnected_items,
+            "drc_errors": report.drc_errors,
+            "shorting_items": report.shorting_items,
+            "clearance_violations": report.clearance_violations,
+            "pass": report.pass,
+        }))?);
+    } else if report.pass {
+        println!("DRC clean: 0 errors, 0 unconnected nets");
+    } else {
+        println!(
+            "DRC failed: {} error(s), {} unconnected, {} short(s), {} clearance",
+            report.drc_errors,
+            report.unconnected_items,
+            report.shorting_items,
+            report.clearance_violations
+        );
+    }
+    if !report.pass {
+        std::process::exit(1);
     }
     Ok(())
 }

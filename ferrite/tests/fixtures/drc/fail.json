@@ -1,0 +1,9 @@
+{
+  "source": "board.kicad_pcb",
+  "unconnected_items": [
+    { "type": "unconnected_items", "description": "Missing connection between J1 pad 1 and R1 pad 1" }
+  ],
+  "drc_errors": 0,
+  "shorting_items": [],
+  "clearance_violations": 0
+}
