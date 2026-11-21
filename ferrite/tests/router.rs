@@ -1,0 +1,172 @@
+use ferrite::pcb::model::{Board, Footprint, Net, Pad, Rect, Segment};
+use ferrite::pcb::sexp;
+use ferrite::router::{route, Layers, RouteOptions};
+
+fn pad(number: &str, net_id: i32, pos: (f64, f64)) -> Pad {
+    Pad {
+        number: number.into(),
+        net_id,
+        pos,
+        offset: (0.0, 0.0),
+        size: (1.0, 1.0),
+        layers: vec!["F.Cu".into()],
+    }
+}
+
+fn two_pin_board() -> Board {
+    Board {
+        outline: Some(Rect { x: 0.0, y: 0.0, w: 40.0, h: 30.0 }),
+        nets: vec![
+            Net { id: 0, name: "".into() },
+            Net { id: 1, name: "SIG".into() },
+        ],
+        footprints: vec![
+            Footprint {
+                reference: "J1".into(),
+                at: (8.0, 10.0),
+                rot: 0.0,
+                pads: vec![pad("1", 1, (8.0, 10.0))],
+                courtyard: Some(Rect { x: -1.0, y: -1.0, w: 2.0, h: 2.0 }),
+            },
+            Footprint {
+                reference: "J2".into(),
+                at: (32.0, 20.0),
+                rot: 0.0,
+                pads: vec![pad("1", 1, (32.0, 20.0))],
+                courtyard: Some(Rect { x: -1.0, y: -1.0, w: 2.0, h: 2.0 }),
+            },
+        ],
+        segments: vec![],
+        vias: vec![],
+    }
+}
+
+fn opts() -> RouteOptions {
+    RouteOptions::default()
+}
+
+#[test]
+fn routes_a_two_pin_net() {
+    let mut b = two_pin_board();
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 1, "report: {report:?}");
+    assert!(report.unrouted.is_empty());
+    assert!(!b.segments.is_empty());
+    assert!(report.wirelength_mm > 20.0);
+}
+
+#[test]
+fn traces_are_octilinear() {
+    let mut b = two_pin_board();
+    route(&mut b, &opts(), None).unwrap();
+    for seg in &b.segments {
+        let dx = (seg.end.0 - seg.start.0).abs();
+        let dy = (seg.end.1 - seg.start.1).abs();
+        let ok = dx < 1e-6 || dy < 1e-6 || (dx - dy).abs() < 1e-6;
+        assert!(ok, "non-octilinear segment {seg:?}");
+    }
+}
+
+#[test]
+fn avoids_a_wall_of_foreign_copper() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    for i in 0..60 {
+        let y = 5.0 + i as f64 * 0.5;
+        b.segments.push(Segment {
+            start: (20.0, y),
+            end: (20.0, y + 0.5),
+            width: 0.3,
+            layer: "F.Cu".into(),
+            net_id: 2,
+        });
+    }
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 1, "should route around the wall: {report:?}");
+}
+
+#[test]
+fn reports_a_bottleneck_when_fully_blocked() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    for layer in ["F.Cu", "B.Cu"] {
+        for i in 0..40 {
+            let t = 26.0 + i as f64 * 0.2;
+            b.segments.push(Segment { start: (27.0, t), end: (37.0, t), width: 0.3, layer: layer.into(), net_id: 2 });
+            b.segments.push(Segment { start: (t, 15.0), end: (t, 25.0), width: 0.3, layer: layer.into(), net_id: 2 });
+        }
+    }
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 0, "should not route: {report:?}");
+    assert_eq!(report.unrouted.len(), 1);
+    assert_eq!(report.unrouted[0].net, "SIG");
+    let (x, y) = report.unrouted[0].bottleneck;
+    assert!((20.0..=40.0).contains(&x) && (5.0..=30.0).contains(&y), "bottleneck {x},{y} off-board");
+}
+
+#[test]
+fn routes_multipin_nets_with_steiner_taps() {
+    let mut b = two_pin_board();
+    b.footprints.push(Footprint {
+        reference: "J3".into(),
+        at: (20.0, 25.0),
+        rot: 0.0,
+        pads: vec![pad("1", 1, (20.0, 25.0))],
+        courtyard: Some(Rect { x: -1.0, y: -1.0, w: 2.0, h: 2.0 }),
+    });
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 1, "3-pin net is one net: {report:?}");
+    let total: f64 = b.segments.iter().map(|s| {
+        ((s.end.0 - s.start.0).powi(2) + (s.end.1 - s.start.1).powi(2)).sqrt()
+    }).sum();
+    assert!(total > 25.0);
+}
+
+#[test]
+fn gnd_and_power_are_fanned_out_on_four_layers() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "GND".into() });
+    b.footprints[0].pads.push(pad("2", 2, (8.0, 12.0)));
+    b.footprints[1].pads.push(pad("2", 2, (32.0, 22.0)));
+
+    let mut o = opts();
+    o.layers = Layers::Four;
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(report.plane_vias, 2, "one via per GND pad: {report:?}");
+    assert_eq!(report.routed, 1);
+}
+
+#[test]
+fn incremental_leaves_existing_copper_alone() {
+    let mut b = two_pin_board();
+    route(&mut b, &opts(), None).unwrap();
+    let before = b.segments.len();
+    let mut o = opts();
+    o.incremental = true;
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(b.segments.len(), before);
+    assert_eq!(report.routed, 0);
+}
+
+#[test]
+fn single_net_filter_routes_only_that_net() {
+    let mut b = two_pin_board();
+    let mut o = opts();
+    o.only_net = Some("NOPE".into());
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(report.routed, 0);
+    assert!(b.segments.is_empty());
+}
+
+#[test]
+fn routed_output_reparses() {
+    let mut b = two_pin_board();
+    route(&mut b, &opts(), None).unwrap();
+    let mut forms = sexp::parse("(kicad_pcb (version 20240108) (generator ferrite))").unwrap();
+    for seg in &b.segments {
+        ferrite::pcb::write::append_segment(&mut forms, seg).unwrap();
+    }
+    let text = sexp::to_string(&forms);
+    let reparsed = ferrite::pcb::model::parse_board(&sexp::parse(&text).unwrap()).unwrap();
+    assert_eq!(reparsed.segments.len(), b.segments.len());
+}

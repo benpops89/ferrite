@@ -4,6 +4,7 @@ pub mod parts_bin;
 pub mod pcb;
 pub mod placer;
 pub mod raster;
+pub mod router;
 pub mod compile;
 pub mod dataset;
 pub mod design;
@@ -39,7 +40,14 @@ fn dispatch(args: Cli) -> Result<()> {
             seed,
             args.json,
         ),
-        Command::Route { .. } => unimplemented!("ferrite route"),
+        Command::Route {
+            r#in,
+            out,
+            layers,
+            incremental,
+            net,
+            no_ml,
+        } => cmd_route(&r#in, out.as_deref(), layers, incremental, net, no_ml, args.json),
         Command::Gate { .. } => unimplemented!("ferrite gate"),
         Command::Export { .. } => unimplemented!("ferrite export"),
         Command::Parts { .. } => unimplemented!("ferrite parts"),
@@ -103,6 +111,72 @@ fn cmd_place(
             report.edge_overflows,
             report.hpwl_mm
         );
+    }
+    Ok(())
+}
+
+fn cmd_route(
+    input: &std::path::Path,
+    out: Option<&std::path::Path>,
+    layers: cli::Layers,
+    incremental: bool,
+    only_net: Option<String>,
+    no_ml: bool,
+    json: bool,
+) -> Result<()> {
+    let text = std::fs::read_to_string(input)?;
+    let mut forms = pcb::sexp::parse(&text)?;
+    let mut board = pcb::model::parse_board(&forms)?;
+
+    let opts = router::RouteOptions {
+        layers: if layers.count() == 4 {
+            router::Layers::Four
+        } else {
+            router::Layers::Two
+        },
+        incremental,
+        only_net,
+        no_ml,
+        ..Default::default()
+    };
+
+    let existing_segments = board.segments.len();
+    let report = router::route(&mut board, &opts, None)?;
+
+    for seg in board.segments.iter().skip(existing_segments) {
+        pcb::write::append_segment(&mut forms, seg)?;
+    }
+
+    if let Some(out_path) = out {
+        std::fs::write(out_path, pcb::sexp::to_string(&forms))?;
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "routed": report.routed,
+            "unrouted": report.unrouted.iter().map(|u| serde_json::json!({
+                "net": u.net,
+                "bottleneck": [u.bottleneck.0, u.bottleneck.1],
+            })).collect::<Vec<_>>(),
+            "vias": report.vias,
+            "plane_vias": report.plane_vias,
+            "wirelength_mm": report.wirelength_mm,
+            "pass": report.pass(),
+        }))?);
+    } else {
+        println!(
+            "routed {} net(s): {} via(s), {:.1} mm copper, {} unrouted",
+            report.routed,
+            report.vias + report.plane_vias,
+            report.wirelength_mm,
+            report.unrouted.len()
+        );
+        for u in &report.unrouted {
+            println!(
+                "  unrouted {} at ({:.2}, {:.2})",
+                u.net, u.bottleneck.0, u.bottleneck.1
+            );
+        }
     }
     Ok(())
 }
