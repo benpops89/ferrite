@@ -1,6 +1,7 @@
 pub mod cli;
 pub mod parts_bin;
 pub mod pcb;
+pub mod compile;
 pub mod design;
 pub mod error;
 

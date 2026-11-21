@@ -1,0 +1,70 @@
+use std::path::Path;
+
+use ferrite::compile::compile;
+use ferrite::design::{load_design, validate};
+use ferrite::parts_bin::load_bin;
+use ferrite::pcb::{model::parse_board, sexp};
+
+fn compile_ok() -> ferrite::compile::CompiledBoard {
+    let bin = load_bin(Path::new("tests/fixtures/bin")).unwrap();
+    let d = load_design(Path::new("tests/fixtures/design-ok.json")).unwrap();
+    validate(&d, &bin).unwrap();
+    compile(&d, &bin).unwrap()
+}
+
+#[test]
+fn compiles_valid_design() {
+    let out = compile_ok();
+    let board = parse_board(&sexp::parse(&out.board_text).unwrap()).unwrap();
+    assert_eq!(board.footprints.len(), 3);
+    assert_eq!(board.nets.len(), 4); // net 0 + 3 named
+    assert!(board.outline.is_some());
+    assert!(out.netlist_md.contains("| J1 | 1 |"));
+}
+
+#[test]
+fn outline_matches_board_spec() {
+    let out = compile_ok();
+    let board = parse_board(&sexp::parse(&out.board_text).unwrap()).unwrap();
+    let outline = board.outline.unwrap();
+    assert!((outline.w - 40.0).abs() < 1e-6);
+    assert!((outline.h - 30.0).abs() < 1e-6);
+}
+
+#[test]
+fn pads_are_bound_to_nets() {
+    let out = compile_ok();
+    let board = parse_board(&sexp::parse(&out.board_text).unwrap()).unwrap();
+    let j1 = board.footprints.iter().find(|f| f.reference == "J1").unwrap();
+    let pad1 = j1.pad("1").unwrap();
+    let rail = board.nets.iter().find(|n| n.name == "3V3").unwrap();
+    assert_eq!(pad1.net_id, rail.id);
+
+    let r2 = board.footprints.iter().find(|f| f.reference == "R2").unwrap();
+    let gnd = board.nets.iter().find(|n| n.name == "GND").unwrap();
+    assert_eq!(r2.pad("2").unwrap().net_id, gnd.id);
+}
+
+#[test]
+fn locked_part_keeps_requested_position() {
+    let out = compile_ok();
+    let board = parse_board(&sexp::parse(&out.board_text).unwrap()).unwrap();
+    let j1 = board.footprints.iter().find(|f| f.reference == "J1").unwrap();
+    assert_eq!(j1.at, (2.0, 15.0));
+}
+
+#[test]
+fn netlist_md_is_a_connectivity_table() {
+    let out = compile_ok();
+    assert!(out.netlist_md.contains("| Ref | Pad | Net |"));
+    assert!(out.netlist_md.contains("R1"));
+    assert!(out.netlist_md.contains("GND"));
+}
+
+#[test]
+fn compiled_board_round_trips_through_the_parser() {
+    let out = compile_ok();
+    let once = sexp::to_string(&sexp::parse(&out.board_text).unwrap());
+    let twice = sexp::to_string(&sexp::parse(&once).unwrap());
+    assert_eq!(once, twice);
+}
