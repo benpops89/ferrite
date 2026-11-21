@@ -9,7 +9,7 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::error::{Error, Result};
-use crate::ml::{hotspot_score, DensityModel};
+use crate::ml::DensityModel;
 use crate::pcb::model::{Board, Footprint, Rect};
 use crate::raster::board_to_input;
 
@@ -29,6 +29,8 @@ pub struct PlaceOptions {
     pub no_ml: bool,
     /// SA budget; the default is a few seconds on a small board.
     pub steps: usize,
+    /// How often the density heatmap is recomputed, in SA steps.
+    pub heat_period: usize,
 }
 
 impl Default for PlaceOptions {
@@ -40,6 +42,7 @@ impl Default for PlaceOptions {
             seed: 42,
             no_ml: false,
             steps: 20_000,
+            heat_period: 500,
         }
     }
 }
@@ -131,18 +134,14 @@ pub fn anneal(
     let mut current_anchor = anchor_penalty(board, &start);
     let mut best_score = current_hpwl + w_ov * current_penalty + w_anchor * current_anchor;
 
-    let ml_input = if model.is_some() && !opts.no_ml {
-        Some(board_to_input(board)?)
-    } else {
-        None
-    };
-    let mut current_hotspot = match (model, &ml_input) {
-        (Some(m), Some(grid)) => {
-            let flat: Vec<f32> = grid.as_standard_layout().iter().copied().collect();
-            hotspot_score(&m.predict(&flat)?, 0.7)
-        }
-        _ => 0.0,
-    };
+    // The density prior is expensive (~170 ms per 256x256 inference), so it is
+    // evaluated on a cadence and held as a stale-but-directional heatmap while
+    // the annealer explores. Per-move scoring is then a cheap table lookup at
+    // each pad, which is what makes the term affect individual candidate moves.
+    let use_prior = model.is_some() && !opts.no_ml;
+    let heat_period = opts.heat_period.max(1);
+    let mut heat: Option<Vec<f32>> = None;
+    let mut current_hotspot = 0.0f32;
 
     for step in 0..steps {
         let index = movable[rng.gen_range(0..movable.len())];
@@ -175,6 +174,10 @@ pub fn anneal(
         new_x = snap(new_x);
         new_y = snap(new_y);
 
+        let old_hotspot = match (&heat, outline) {
+            (Some(heat), outline) => pad_heat_score(board, heat, &outline),
+            _ => 0.0,
+        };
         let previous = (board.footprints[index].at, board.footprints[index].rot);
         board.footprints[index].reposition((new_x, new_y), new_rot);
         let new_box = board.footprints[index].bounds();
@@ -184,20 +187,27 @@ pub fn anneal(
         let new_penalty = penalty(&boxes, &outline);
         let new_hpwl = hpwl(board);
 
-        // Refresh the density prior on a coarse cadence in the cooler half.
-        if let (Some(m), Some(grid)) = (model, &ml_input) {
-            if !opts.no_ml && step % 25 == 0 && step > steps / 2 {
+        // Cheap per-candidate scores: a table lookup at each pad, on both the
+        // pre-move and post-move placement. Without both, the term cancels.
+        let new_hotspot = match (&heat, outline) {
+            (Some(heat), outline) => pad_heat_score(board, heat, &outline),
+            _ => 0.0,
+        };
+
+        // Refresh the heatmap from the current placement, on a cadence.
+        if use_prior && step % heat_period == 0 {
+            if let Some(m) = model {
+                let grid = board_to_input(board)?;
                 let flat: Vec<f32> = grid.as_standard_layout().iter().copied().collect();
-                current_hotspot = hotspot_score(&m.predict(&flat)?, 0.7);
+                heat = Some(m.predict(&flat)?);
             }
         }
-
         let new_anchor = anchor_penalty(board, &start);
         let new_score =
-            new_hpwl + w_ov * new_penalty + w_ml * current_hotspot as f64 + w_anchor * new_anchor;
+            new_hpwl + w_ov * new_penalty + w_ml * new_hotspot as f64 + w_anchor * new_anchor;
         let old_score = current_hpwl
             + w_ov * current_penalty
-            + w_ml * current_hotspot as f64
+            + w_ml * old_hotspot as f64
             + w_anchor * current_anchor;
 
         let delta = new_score - old_score;
@@ -207,6 +217,7 @@ pub fn anneal(
             current_hpwl = new_hpwl;
             current_penalty = new_penalty;
             current_anchor = new_anchor;
+            current_hotspot = new_hotspot;
             if new_score < best_score {
                 best_score = new_score;
                 best = board
@@ -235,6 +246,39 @@ pub fn anneal(
         .map(|((x, y, _), fp)| ((fp.at.0 - x).powi(2) + (fp.at.1 - y).powi(2)).sqrt())
         .fold(0.0f64, f64::max);
     Ok(report)
+}
+
+/// Sum of the prior's density under every pad, normalised by pad count.
+///
+/// Cheap enough to evaluate per candidate move: one table lookup per pad.
+fn pad_heat_score(board: &Board, heat: &[f32], outline: &Rect) -> f32 {
+    let Ok((scale, offset)) = crate::raster::mapping(&Board {
+        outline: Some(*outline),
+        ..Board::default()
+    }) else {
+        return 0.0;
+    };
+    let grid = crate::raster::GRID_SIZE;
+    let mut total = 0.0f32;
+    let mut count = 0usize;
+    for fp in &board.footprints {
+        for pad in &fp.pads {
+            let (px, py) = (offset.0 + scale * pad.pos.0, offset.1 + scale * pad.pos.1);
+            if px < 0.0 || py < 0.0 {
+                continue;
+            }
+            let (px, py) = (px as usize, py as usize);
+            if px < grid && py < grid {
+                total += heat[py * grid + px];
+                count += 1;
+            }
+        }
+    }
+    if count == 0 {
+        0.0
+    } else {
+        total / count as f32
+    }
 }
 
 /// Sum of squared displacement from the starting placement, in mm^2.

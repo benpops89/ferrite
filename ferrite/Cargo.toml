@@ -2,6 +2,7 @@
 name = "ferrite"
 version = "0.1.0"
 edition = "2021"
+build = "build.rs"
 rust-version = "1.80"
 description = "PCB compiler: netlist + parts bin -> routed, DRC-clean, JLCPCB-ready board"
 license = "MIT"
@@ -26,6 +27,7 @@ rand_chacha = "0.3"
 dialoguer = "0.11"
 dirs = "5"
 ureq = { version = "2", default-features = false, features = ["tls"] }
+tract-onnx = "0.21"
 
 [features]
 default = []
