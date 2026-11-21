@@ -9,6 +9,19 @@ description: Design a manufacturable PCB for JLCPCB assembly — from a written 
 them down as text; `ferrite` does all the geometry. You never place copper by
 hand and you never hand-edit a `.kicad_pcb` file.
 
+## Installing (and updating) this skill
+
+This file ships inside the `ferrite` binary, so it always matches the CLI:
+
+```
+ferrite skills install
+```
+
+With no flags and a terminal, that asks which agent and whether to install for
+this project or the whole user account. Non-interactively:
+`ferrite skills install --target agents|claude|cursor [--global|--local] --yes`.
+Re-running it overwrites the file, so an upgrade never leaves a stale skill.
+
 ## The rule that matters most
 
 **A stage is finished when its artifact is on disk and its gate passes. Then you
