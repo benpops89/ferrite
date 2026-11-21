@@ -1,0 +1,20 @@
+{
+  "parts": [
+    {
+      "name": "res-0402",
+      "lcsc": "C25744",
+      "value": "10k",
+      "package": "0402",
+      "basic": true,
+      "footprint": "footprints/res_0402.kicad_mod"
+    },
+    {
+      "name": "led-0603",
+      "lcsc": "C2286",
+      "value": "Red LED",
+      "package": "0603",
+      "basic": true,
+      "footprint": "footprints/led_0603.kicad_mod"
+    }
+  ]
+}

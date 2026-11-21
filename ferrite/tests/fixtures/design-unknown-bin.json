@@ -1,0 +1,5 @@
+{
+  "board": { "width_mm": 40, "height_mm": 30, "layers": 2 },
+  "parts": [{ "ref": "U1", "bin": "esp32-not-in-bin" }],
+  "nets": [{ "name": "N1", "pads": ["U1.1"] }]
+}

@@ -1,0 +1,8 @@
+{
+  "board": { "width_mm": 40, "height_mm": 30, "layers": 2 },
+  "parts": [
+    { "ref": "R1", "bin": "res-0402" },
+    { "ref": "R1", "bin": "res-0402" }
+  ],
+  "nets": [{ "name": "N1", "pads": ["R1.1"] }]
+}
