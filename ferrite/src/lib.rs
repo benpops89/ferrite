@@ -1,6 +1,7 @@
 pub mod cli;
 pub mod parts_bin;
 pub mod pcb;
+pub mod design;
 pub mod error;
 
 use clap::Parser;
