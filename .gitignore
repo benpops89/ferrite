@@ -1,0 +1,12 @@
+/target/
+ferrite/target/
+**/__pycache__/
+**/.venv/
+**/*.egg-info/
+.pytest_cache/
+.superpowers/
+/data/
+/sinter/data/
+/sinter/checkpoints/
+/sinter/boards/
+*.npz
