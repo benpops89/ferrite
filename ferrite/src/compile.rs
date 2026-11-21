@@ -31,17 +31,18 @@ pub fn compile(design: &Design, bin: &PartsBin) -> Result<CompiledBoard> {
         net_ids.insert(net.name.as_str(), idx as i32 + 1);
     }
 
-    let mut items: Vec<Node> = Vec::new();
-    items.push(Node::Atom("kicad_pcb".into()));
-    items.push(list(&["version", "20240108"]));
-    items.push(Node::List(vec![
-        Node::Atom("generator".into()),
-        Node::Atom("ferrite".into()),
-    ]));
-    items.push(Node::List(vec![
-        Node::Atom("general".into()),
-        list(&["thickness", "1.6"]),
-    ]));
+    let mut items: Vec<Node> = vec![
+        Node::Atom("kicad_pcb".into()),
+        list(&["version", "20240108"]),
+        Node::List(vec![
+            Node::Atom("generator".into()),
+            Node::Atom("ferrite".into()),
+        ]),
+        Node::List(vec![
+            Node::Atom("general".into()),
+            list(&["thickness", "1.6"]),
+        ]),
+    ];
 
     // Layer stack.
     let mut layers = vec![Node::Atom("layers".into())];

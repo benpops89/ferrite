@@ -147,7 +147,7 @@ pub fn bind_pads(
         match pad.find_mut("net") {
             Some(slot) => *slot = net_node,
             None => {
-                if let Node::List(items) = pad {
+                if let Node::List(items) = &mut *pad {
                     items.push(net_node);
                 }
             }

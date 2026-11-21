@@ -79,7 +79,9 @@ pub fn parse_drc_json(raw: &str) -> Result<GateReport> {
         drc_errors: errors,
         shorting_items: shorts,
         clearance_violations: clearance,
-        pass: unconnected == 0 && errors == 0 && shorts == 0,
+        // A board is only shippable when nothing is unconnected, nothing
+        // errs, nothing shorts, and nothing violates clearance.
+        pass: unconnected == 0 && errors == 0 && shorts == 0 && clearance == 0,
     })
 }
 

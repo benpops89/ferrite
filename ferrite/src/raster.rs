@@ -115,7 +115,7 @@ pub fn board_to_input(board: &Board) -> Result<Array3<f32>> {
     }
 
     // Channel 1: ratsnest density, one contribution per signal net.
-    let four_layer = board_has_planes(board);
+    let four_layer = board.layers >= 4;
     for net in &board.nets {
         if net.id == 0 || net.name.is_empty() {
             continue;
@@ -168,12 +168,6 @@ pub fn board_to_target(board: &Board) -> Result<Array3<f32>> {
     }
 
     Ok(y)
-}
-
-fn board_has_planes(board: &Board) -> bool {
-    // We do not parse the layer table into the model yet; treat any board whose
-    // outline came from a 4-layer file as having planes when a power net exists.
-    board.nets.iter().filter(|n| is_power_net(&n.name)).count() >= 2
 }
 
 fn is_power_net(name: &str) -> bool {

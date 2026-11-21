@@ -3,6 +3,7 @@ use ferrite::raster::{board_to_input, board_to_target, mapping, GRID_SIZE};
 
 fn board_with_pad_at(cx: f64, cy: f64) -> Board {
     Board {
+        layers: 2,
         outline: Some(Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }),
         nets: vec![
             Net { id: 0, name: "".into() },
@@ -117,4 +118,50 @@ fn signal_net_adds_ratsnest_density() {
 fn gnd_is_excluded_from_ratsnest_density() {
     let x = board_to_input(&two_pad_board(2, "GND")).unwrap();
     assert_eq!(x[[1, 128, 128]], 0.0);
+}
+
+#[test]
+fn two_layer_board_keeps_power_nets_in_the_ratsnest() {
+    // On a 2-layer board GND and 3V3 are routed as traces, so they must still
+    // contribute ratsnest density. Only plane boards exclude them.
+    let mut b = power_pair_board(2);
+    let x = board_to_input(&b).unwrap();
+    assert!(x[[1, 128, 128]] > 0.0, "GND ratsnest missing on a 2-layer board");
+    b.layers = 2;
+}
+
+#[test]
+fn four_layer_board_excludes_power_nets() {
+    let b = power_pair_board(4);
+    let x = board_to_input(&b).unwrap();
+    assert_eq!(x[[1, 128, 128]], 0.0, "plane nets should not drive the ratsnest");
+}
+
+/// A board whose only net is GND, with two pads on that net.
+fn power_pair_board(layers: u8) -> Board {
+    let mut b = board_with_pad_at(20.0, 20.0);
+    b.layers = layers;
+    b.nets = vec![
+        Net { id: 0, name: "".into() },
+        Net { id: 2, name: "GND".into() },
+    ];
+    b.footprints[0].pads = vec![
+        Pad {
+            number: "1".into(),
+            net_id: 2,
+            pos: (20.0, 20.0),
+            offset: (0.0, 0.0),
+            size: (2.0, 2.0),
+            layers: vec!["F.Cu".into()],
+        },
+        Pad {
+            number: "2".into(),
+            net_id: 2,
+            pos: (80.0, 80.0),
+            offset: (60.0, 60.0),
+            size: (2.0, 2.0),
+            layers: vec!["F.Cu".into()],
+        },
+    ];
+    b
 }

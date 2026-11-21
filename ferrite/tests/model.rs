@@ -1,4 +1,3 @@
-use std::path::Path;
 
 use ferrite::pcb::model::parse_board;
 use ferrite::pcb::sexp;

@@ -25,21 +25,21 @@ pub const PLANE_VIA_MM: f64 = 0.4;
 pub const PLANE_VIA_DRILL_MM: f64 = 0.2;
 /// Maximum negotiated-rip-up iterations.
 pub const MAX_ITERS: usize = 15;
+/// Copper must stay at least this far inside Edge.Cuts.
+pub const EDGE_CLEARANCE_MM: f64 = 0.3;
+
+/// A* search state: cell x, cell y, layer index, incoming heading (8 = none).
+type GridKey = (i32, i32, u8, u8);
 
 const BEND_COST: f64 = 0.2;
 const VIA_COST: f64 = 20.0;
 const MAX_CELLS: usize = 6_000_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Layers {
+    #[default]
     Two,
     Four,
-}
-
-impl Default for Layers {
-    fn default() -> Self {
-        Layers::Two
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -332,8 +332,18 @@ struct Grid {
 
 impl Grid {
     fn new(outline: Rect) -> Result<Self> {
-        let w = (outline.w / GRID_MM).ceil() as i32;
-        let h = (outline.h / GRID_MM).ceil() as i32;
+        // Inset the routable area so copper never runs along the board edge.
+        let inset_origin = (
+            outline.x + EDGE_CLEARANCE_MM,
+            outline.y + EDGE_CLEARANCE_MM,
+        );
+        let usable_w = outline.w - 2.0 * EDGE_CLEARANCE_MM;
+        let usable_h = outline.h - 2.0 * EDGE_CLEARANCE_MM;
+        if usable_w <= 0.0 || usable_h <= 0.0 {
+            return Err(Error::msg("board is too small to route with edge clearance"));
+        }
+        let w = (usable_w / GRID_MM).ceil() as i32;
+        let h = (usable_h / GRID_MM).ceil() as i32;
         if w <= 0 || h <= 0 {
             return Err(Error::msg("board outline is too small to route"));
         }
@@ -345,7 +355,7 @@ impl Grid {
             )));
         }
         Ok(Grid {
-            origin: (outline.x, outline.y),
+            origin: inset_origin,
             w,
             h,
         })
@@ -466,7 +476,7 @@ impl Grid {
             return Ok(None);
         }
 
-        type Key = (i32, i32, u8, u8); // x, y, layer, heading (8 = none)
+        type Key = GridKey;
 
         #[derive(PartialEq)]
         struct Entry {

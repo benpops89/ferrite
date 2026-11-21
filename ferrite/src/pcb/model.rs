@@ -118,13 +118,49 @@ pub struct Via {
     pub net_id: i32,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Board {
+    /// Copper layer count (2 or 4), read from the `(layers ...)` table.
+    pub layers: u8,
     pub outline: Option<Rect>,
     pub nets: Vec<Net>,
     pub footprints: Vec<Footprint>,
     pub segments: Vec<Segment>,
     pub vias: Vec<Via>,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Board {
+            layers: 2,
+            outline: None,
+            nets: Vec::new(),
+            footprints: Vec::new(),
+            segments: Vec::new(),
+            vias: Vec::new(),
+        }
+    }
+}
+
+/// Count the copper layers in a KiCad `(layers ...)` table.
+fn parse_layer_count(root: &Node) -> u8 {
+    let Some(layers) = root.find("layers") else {
+        return 2;
+    };
+    let mut count = 0u8;
+    for entry in layers.args() {
+        // (0 "F.Cu" signal) / (31 "B.Cu" signal)
+        let Some(name) = entry.arg_atom(1) else { continue };
+        let is_copper = name == "F.Cu" || name == "B.Cu" || name.ends_with(".Cu");
+        if is_copper {
+            count += 1;
+        }
+    }
+    if count == 0 {
+        2
+    } else {
+        count
+    }
 }
 
 pub fn net_name(board: &Board, id: i32) -> Option<&str> {
@@ -153,6 +189,7 @@ pub fn parse_board(forms: &[Node]) -> Result<Board> {
         .ok_or_else(|| Error::msg("no `kicad_pcb` form found"))?;
 
     let mut board = Board::default();
+    board.layers = parse_layer_count(root);
 
     for node in root.find_all("net") {
         let id = node

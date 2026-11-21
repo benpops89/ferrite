@@ -84,7 +84,10 @@ fn cmd_place(
         ..Default::default()
     };
 
-    let model = if no_ml { None } else { None }; // ONNX model arrives in the ml plan.
+    // The trained ONNX model arrives in the ml-pipeline plan; until then the
+    // placer runs on geometry alone whether or not `--no-ml` was passed.
+    let _ = no_ml;
+    let model = None;
     let report = placer::anneal(&mut board, &opts, model)?;
 
     for fp in &board.footprints {
@@ -187,10 +190,14 @@ fn cmd_route(
     };
 
     let existing_segments = board.segments.len();
+    let existing_vias = board.vias.len();
     let report = router::route(&mut board, &opts, None)?;
 
     for seg in board.segments.iter().skip(existing_segments) {
         pcb::write::append_segment(&mut forms, seg)?;
+    }
+    for via in board.vias.iter().skip(existing_vias) {
+        pcb::write::append_via(&mut forms, via)?;
     }
 
     if let Some(out_path) = out {

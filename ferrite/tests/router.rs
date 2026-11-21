@@ -15,6 +15,7 @@ fn pad(number: &str, net_id: i32, pos: (f64, f64)) -> Pad {
 
 fn two_pin_board() -> Board {
     Board {
+        layers: 2,
         outline: Some(Rect { x: 0.0, y: 0.0, w: 40.0, h: 30.0 }),
         nets: vec![
             Net { id: 0, name: "".into() },
@@ -169,4 +170,23 @@ fn routed_output_reparses() {
     let text = sexp::to_string(&forms);
     let reparsed = ferrite::pcb::model::parse_board(&sexp::parse(&text).unwrap()).unwrap();
     assert_eq!(reparsed.segments.len(), b.segments.len());
+}
+
+#[test]
+fn copper_stays_clear_of_the_board_edge() {
+    // Pads right at the edge must not produce copper that runs along Edge.Cuts.
+    let mut b = two_pin_board();
+    b.footprints[0].pads[0].pos = (0.5, 15.0);
+    b.footprints[1].pads[0].pos = (39.5, 15.0);
+    route(&mut b, &opts(), None).unwrap();
+
+    let edge_margin = 0.2;
+    for seg in &b.segments {
+        for (x, y) in [seg.start, seg.end] {
+            assert!(x >= edge_margin - 0.1, "copper at x={x} on the edge");
+            assert!(x <= 40.0 - edge_margin + 0.1, "copper at x={x} on the edge");
+            assert!(y >= edge_margin - 0.1, "copper at y={y} on the edge");
+            assert!(y <= 30.0 - edge_margin + 0.1, "copper at y={y} on the edge");
+        }
+    }
 }

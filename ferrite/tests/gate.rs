@@ -64,3 +64,24 @@ fn drc_command_targets_the_board() {
     assert!(args.contains(&"drc".to_string()));
     assert!(args.iter().any(|a| a.ends_with("led.kicad_pcb")));
 }
+
+#[test]
+fn clearance_violations_fail_the_gate() {
+    // A board can have zero "errors" and zero unconnected nets yet still be
+    // unmanufacturable. Clearance violations must fail.
+    let raw = r#"{
+      "unconnected_items": [],
+      "drc_errors": 0,
+      "shorting_items": [],
+      "clearance_violations": [{"description":"closer than 0.2mm"}]
+    }"#;
+    let report = parse_drc_json(raw).unwrap();
+    assert!(!report.pass, "clearance violations must not pass");
+}
+
+#[test]
+fn newer_violation_array_clearance_fails_the_gate() {
+    let raw = r#"{"violations":[{"type":"clearance","description":"0.15mm"}]}"#;
+    let report = parse_drc_json(raw).unwrap();
+    assert!(!report.pass);
+}
