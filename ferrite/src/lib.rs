@@ -3,6 +3,7 @@ pub mod parts_bin;
 pub mod pcb;
 pub mod raster;
 pub mod compile;
+pub mod dataset;
 pub mod design;
 pub mod error;
 
@@ -24,8 +25,41 @@ fn dispatch(args: Cli) -> Result<()> {
         Command::Export { .. } => unimplemented!("ferrite export"),
         Command::Parts { .. } => unimplemented!("ferrite parts"),
         Command::Skills { .. } => unimplemented!("ferrite skills"),
-        Command::ExportDataset { .. } => unimplemented!("ferrite export-dataset"),
+        Command::ExportDataset { in_dir, out_dir, layers } => {
+            cmd_export_dataset(&in_dir, &out_dir, layers, args.json)
+        }
     }
+}
+
+fn cmd_export_dataset(
+    in_dir: &std::path::Path,
+    out_dir: &std::path::Path,
+    layers: cli::Layers,
+    json: bool,
+) -> Result<()> {
+    let filter = match layers {
+        cli::Layers::Two => dataset::LayerFilter::Two,
+        cli::Layers::Four => dataset::LayerFilter::Four,
+        cli::Layers::Any => dataset::LayerFilter::Any,
+    };
+    let report = dataset::export_dataset(in_dir, out_dir, filter)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "visited": report.visited,
+            "boards": report.boards,
+            "skipped": report.skipped,
+            "files": report.files.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+        }))?);
+    } else {
+        println!(
+            "exported {} of {} boards (skipped: {}) -> {}",
+            report.boards,
+            report.visited,
+            dataset::skip_reason_counts(&report),
+            out_dir.display()
+        );
+    }
+    Ok(())
 }
 
 fn cmd_new(design: &std::path::Path, bin: &std::path::Path, out: &std::path::Path, json: bool) -> Result<()> {
