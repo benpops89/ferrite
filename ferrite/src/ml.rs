@@ -145,3 +145,20 @@ impl DensityModel for OnnxModel {
 fn sigmoid(v: f32) -> f32 {
     1.0 / (1.0 + (-v).exp())
 }
+
+/// Load the density prior unless ML is switched off.
+///
+/// Order: `--no-ml` wins; then `FERRITE_MODEL_PATH`, so a freshly trained model
+/// can be tried before it is embedded; then the compiled-in asset.
+pub fn load_model(no_ml: bool) -> Result<Option<OnnxModel>> {
+    if no_ml {
+        return Ok(None);
+    }
+    if let Ok(path) = std::env::var("FERRITE_MODEL_PATH") {
+        let path = Path::new(&path);
+        if path.exists() {
+            return Ok(Some(OnnxModel::from_path(path)?));
+        }
+    }
+    Ok(OnnxModel::embedded())
+}

@@ -134,11 +134,8 @@ fn cmd_place(
         ..Default::default()
     };
 
-    // The trained ONNX model arrives in the ml-pipeline plan; until then the
-    // placer runs on geometry alone whether or not `--no-ml` was passed.
-    let _ = no_ml;
-    let model = None;
-    let report = placer::anneal(&mut board, &opts, model)?;
+    let model = ml::load_model(no_ml)?;
+    let report = placer::anneal(&mut board, &opts, model.as_ref().map(|m| m as &dyn ml::DensityModel))?;
 
     for fp in &board.footprints {
         pcb::write::set_footprint_at(&mut forms, &fp.reference, fp.at.0, fp.at.1, fp.rot)?;
@@ -285,9 +282,14 @@ fn cmd_route(
         ..Default::default()
     };
 
+    let model = ml::load_model(no_ml)?;
     let existing_segments = board.segments.len();
     let existing_vias = board.vias.len();
-    let report = router::route(&mut board, &opts, None)?;
+    let report = router::route(
+        &mut board,
+        &opts,
+        model.as_ref().map(|m| m as &dyn ml::DensityModel),
+    )?;
 
     for seg in board.segments.iter().skip(existing_segments) {
         pcb::write::append_segment(&mut forms, seg)?;
