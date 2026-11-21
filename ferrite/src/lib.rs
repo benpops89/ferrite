@@ -1,4 +1,5 @@
 pub mod cli;
+pub mod parts_bin;
 pub mod pcb;
 pub mod error;
 
