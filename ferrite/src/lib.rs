@@ -1,4 +1,5 @@
 pub mod cli;
+pub mod pcb;
 pub mod error;
 
 use clap::Parser;
