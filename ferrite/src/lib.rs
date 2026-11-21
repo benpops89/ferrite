@@ -1,4 +1,5 @@
 pub mod cli;
+pub mod export;
 pub mod gate;
 pub mod ml;
 pub mod parts_bin;
@@ -50,7 +51,7 @@ fn dispatch(args: Cli) -> Result<()> {
             no_ml,
         } => cmd_route(&r#in, out.as_deref(), layers, incremental, net, no_ml, args.json),
         Command::Gate { r#in } => cmd_gate(&r#in, args.json),
-        Command::Export { .. } => unimplemented!("ferrite export"),
+        Command::Export { r#in, out } => cmd_export(&r#in, &out, args.json),
         Command::Parts { .. } => unimplemented!("ferrite parts"),
         Command::Skills { .. } => unimplemented!("ferrite skills"),
         Command::ExportDataset { in_dir, out_dir, layers } => {
@@ -112,6 +113,22 @@ fn cmd_place(
             report.edge_overflows,
             report.hpwl_mm
         );
+    }
+    Ok(())
+}
+
+fn cmd_export(input: &std::path::Path, out: &std::path::Path, json: bool) -> Result<()> {
+    let report = export::run_export(input, out)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "out": out.display().to_string(),
+            "files": report.files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>(),
+        }))?);
+    } else {
+        println!("wrote {} fab file(s) to {}", report.files.len(), out.display());
+        for file in &report.files {
+            println!("  {}", file.display());
+        }
     }
     Ok(())
 }
