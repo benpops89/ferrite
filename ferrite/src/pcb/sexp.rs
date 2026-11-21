@@ -26,6 +26,17 @@ impl Node {
         }
     }
 
+    /// All child lists whose head atom equals `key`, mutably.
+    pub fn find_all_mut(&mut self, key: &str) -> Vec<&mut Node> {
+        match self {
+            Node::List(items) => items
+                .iter_mut()
+                .filter(|n| n.head() == Some(key))
+                .collect(),
+            Node::Atom(_) => Vec::new(),
+        }
+    }
+
     /// Mutable variant of [`Node::find`].
     pub fn find_mut(&mut self, key: &str) -> Option<&mut Node> {
         match self {
