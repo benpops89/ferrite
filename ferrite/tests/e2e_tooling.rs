@@ -31,7 +31,9 @@ fn skill_parts_new_smoke() {
     let hits = search_filtered(catalog, "0402", true).unwrap();
     assert!(!hits.is_empty());
     assert!(hits.iter().all(|p| p.basic));
-    assert_eq!(hits[0].lcsc, "C25744", "basic parts sort first, highest stock first");
+    // Basic parts only, most plentiful first.
+    let stock: Vec<u64> = hits.iter().map(|p| p.stock.unwrap_or(0)).collect();
+    assert!(stock.windows(2).all(|w| w[0] >= w[1]), "not sorted by stock: {stock:?}");
 
     // Searching for something absent is not an error.
     assert!(search(catalog, "definitely-not-a-part").unwrap().is_empty());

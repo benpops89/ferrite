@@ -145,14 +145,21 @@ fn parse_csv(text: &str) -> Vec<JlcPart> {
         .into_iter()
         .map(|c| c.trim().to_lowercase())
         .collect();
-    let index = |name: &str| columns.iter().position(|c| c == name);
-    let (lcsc_i, value_i, package_i, stock_i, type_i) = (
-        index("lcsc"),
-        index("model").or_else(|| index("value")).or_else(|| index("description")),
-        index("package"),
-        index("stock"),
-        index("type").or_else(|| index("librarytype")),
-    );
+    let index = |names: &[&str]| -> Option<usize> {
+        names
+            .iter()
+            .find_map(|name| columns.iter().position(|c| c == name))
+    };
+
+    // The published catalogue uses lcsc/mfr/package/stock/basic. Older mirrors
+    // and hand-made files may use value/model/type; accept both.
+    let lcsc_i = index(&["lcsc", "lcsc_part", "part"]);
+    let value_i = index(&["mfr", "model", "value", "mpn"]);
+    let package_i = index(&["package", "footprint", "case"]);
+    let stock_i = index(&["stock", "quantity", "qty"]);
+    let basic_i = index(&["basic"]);
+    let type_i = index(&["library_type", "type", "librarytype"]);
+    let desc_i = index(&["description"]);
 
     let mut parts = Vec::new();
     for line in lines {
@@ -161,18 +168,37 @@ fn parse_csv(text: &str) -> Vec<JlcPart> {
         }
         let fields = split_csv(line);
         let pick = |i: Option<usize>| -> String {
-            i.and_then(|i| fields.get(i)).cloned().unwrap_or_default()
+            i.and_then(|i| fields.get(i))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
         };
         let lcsc = pick(lcsc_i);
         if lcsc.is_empty() {
             continue;
         }
-        let type_label = pick(type_i).to_lowercase();
-        let basic = type_label.contains("basic") && !type_label.contains("extended");
-        let stock = pick(stock_i).trim().parse::<u64>().ok();
+
+        // `basic` is a 0/1 flag; `library_type` is base/expand. Prefer the flag.
+        let basic = match basic_i.map(|i| pick(Some(i)).to_lowercase()) {
+            Some(flag) if !flag.is_empty() => {
+                matches!(flag.as_str(), "1" | "true" | "yes" | "y" | "basic")
+            }
+            _ => {
+                let label = pick(type_i).to_lowercase();
+                (label.contains("basic") || label.contains("base"))
+                    && !label.contains("extended")
+                    && !label.contains("expand")
+            }
+        };
+
+        let mut value = pick(value_i);
+        if value.is_empty() {
+            value = pick(desc_i);
+        }
+
+        let stock = pick(stock_i).parse::<u64>().ok();
         parts.push(JlcPart {
             lcsc,
-            value: pick(value_i),
+            value,
             package: pick(package_i),
             basic,
             stock,

@@ -188,8 +188,10 @@ pub fn parse_board(forms: &[Node]) -> Result<Board> {
         .find(|f| f.head() == Some("kicad_pcb"))
         .ok_or_else(|| Error::msg("no `kicad_pcb` form found"))?;
 
-    let mut board = Board::default();
-    board.layers = parse_layer_count(root);
+    let mut board = Board {
+        layers: parse_layer_count(root),
+        ..Board::default()
+    };
 
     for node in root.find_all("net") {
         let id = node
