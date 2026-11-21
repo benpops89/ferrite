@@ -118,3 +118,21 @@ fn quoted_description_commas_do_not_shift_columns() {
     // Its description contains a comma inside quotes, before the stock column.
     assert_eq!(esp32.stock, Some(4820));
 }
+
+#[test]
+fn lcsc_numbers_are_normalised_with_the_c_prefix() {
+    // The published CSV stores bare digits ("307331"); every other surface
+    // (parts.json, JLCPCB, users) writes "C307331".
+    let all = ferrite::parts::load_all(cache()).unwrap();
+    assert!(all.iter().all(|p| p.lcsc.starts_with('C')), "lcsc must carry the C prefix");
+    assert!(all.iter().any(|p| p.lcsc == "C701341"));
+}
+
+#[test]
+fn lookup_accepts_the_bare_digit_form() {
+    let with_prefix = ferrite::parts::stock(cache(), "C701341").unwrap();
+    let bare = ferrite::parts::stock(cache(), "701341").unwrap();
+    assert_eq!(with_prefix.lcsc, bare.lcsc);
+    assert_eq!(bare.lcsc, "C701341");
+    assert_eq!(bare.snapshot_stock, Some(4820));
+}

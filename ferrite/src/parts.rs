@@ -172,7 +172,7 @@ fn parse_csv(text: &str) -> Vec<JlcPart> {
                 .map(|s| s.trim().to_string())
                 .unwrap_or_default()
         };
-        let lcsc = pick(lcsc_i);
+        let lcsc = normalize_lcsc(&pick(lcsc_i));
         if lcsc.is_empty() {
             continue;
         }
@@ -205,6 +205,23 @@ fn parse_csv(text: &str) -> Vec<JlcPart> {
         });
     }
     parts
+}
+
+/// LCSC numbers are written `C307331` everywhere except in the published
+/// catalogue, which stores bare digits. Normalise on the way in.
+pub fn normalize_lcsc(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    if upper.starts_with('C') && upper[1..].chars().all(|c| c.is_ascii_digit()) {
+        upper
+    } else if upper.chars().all(|c| c.is_ascii_digit()) {
+        format!("C{upper}")
+    } else {
+        upper
+    }
 }
 
 /// Split one CSV line, honouring double-quoted fields and doubled quotes.
@@ -275,9 +292,10 @@ pub fn stock(cache: &Path, lcsc: &str) -> Result<StockReport> {
 /// which is exactly what this function needs.
 pub fn stock_with_key(cache: &Path, lcsc: &str, api_key: Option<&str>) -> Result<StockReport> {
     let all = load_all(cache)?;
+    let wanted = normalize_lcsc(lcsc);
     let part = all
         .iter()
-        .find(|p| p.lcsc.eq_ignore_ascii_case(lcsc))
+        .find(|p| p.lcsc == wanted)
         .ok_or_else(|| {
             Error::msg(format!(
                 "`{lcsc}` is not in the local JLCPCB catalogue. \
