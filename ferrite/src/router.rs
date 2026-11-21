@@ -31,6 +31,9 @@ pub const EDGE_CLEARANCE_MM: f64 = 0.3;
 /// A* search state: cell x, cell y, layer index, incoming heading (8 = none).
 type GridKey = (i32, i32, u8, u8);
 
+/// One net's routing work: name, net id, and every pad position on it.
+type NetJob = (String, i32, Vec<(f64, f64)>);
+
 const BEND_COST: f64 = 0.2;
 const VIA_COST: f64 = 20.0;
 const MAX_CELLS: usize = 6_000_000;
@@ -162,7 +165,7 @@ pub fn route(
     };
 
     // Nets to route, largest first: hard nets get the channels while they exist.
-    let mut nets: Vec<(String, i32, Vec<(f64, f64)>)> = Vec::new();
+    let mut nets: Vec<NetJob> = Vec::new();
     for net in &board.nets {
         if net.id == 0 || net.name.is_empty() {
             continue;

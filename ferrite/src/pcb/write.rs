@@ -89,15 +89,10 @@ pub fn append_via(forms: &mut [Node], via: &Via) -> Result<()> {
 /// Remove every top-level `(segment ...)` and `(via ...)`; returns how many were removed.
 pub fn strip_routing(forms: &mut [Node]) -> usize {
     let mut removed = 0;
-    if let Ok(root) = root_mut(forms) {
-        if let Node::List(items) = root {
-            let before = items.len();
-            items.retain(|n| {
-                let head = n.head();
-                !matches!(head, Some("segment") | Some("via"))
-            });
-            removed = before - items.len();
-        }
+    if let Ok(Node::List(items)) = root_mut(forms) {
+        let before = items.len();
+        items.retain(|n| !matches!(n.head(), Some("segment") | Some("via")));
+        removed = before - items.len();
     }
     removed
 }
@@ -144,13 +139,10 @@ pub fn bind_pads(
             Node::Atom(net_id.to_string()),
             Node::Atom(net_name.clone()),
         ]);
-        match pad.find_mut("net") {
-            Some(slot) => *slot = net_node,
-            None => {
-                if let Node::List(items) = &mut *pad {
-                    items.push(net_node);
-                }
-            }
+        if let Some(slot) = pad.find_mut("net") {
+            *slot = net_node;
+        } else if let Node::List(items) = pad {
+            items.push(net_node);
         }
     }
     Ok(())

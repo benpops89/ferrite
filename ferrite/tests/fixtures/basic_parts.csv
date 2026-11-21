@@ -1,0 +1,7 @@
+lcsc,fetched_at,present,sync_seen,category,subcategory,mfr,package,joints,manufacturer,library_type,preferred,last_on_stock,description,datasheet,stock,price,attributes,rohs,eccn,assembly,assembly_process,assembly_mode,website_component_id,attrition,basic
+C701341,2026-11-21,1,1,Module,WiFi,ESP32-WROOM-32D-N4,ESP32-WROOM-32D,38,Espressif,expand,0,2026-11-21,"ESP32 module, 4MB flash",https://example.invalid/ds.pdf,4820,1-9:2.35,{},1,EAR99,1,SMT,1,0,0,0
+C25744,2026-11-21,1,1,Resistor,Thick Film,0402WGF1002TCE,0402,2,Uniroyal,base,1,2026-11-21,"Thick film resistor 10k 1%",https://example.invalid/r.pdf,21489602,1-9:0.002,{},1,EAR99,1,SMT,1,0,0,1
+C2286,2026-11-21,1,1,LED,Red,KT-0603R,0603,2,Kingbright,base,1,2026-11-21,"Red LED 0603",https://example.invalid/l.pdf,7858146,1-9:0.012,{},1,EAR99,1,SMT,1,0,0,1
+C1525,2026-11-21,1,1,Capacitor,MLCC,CL05B104KO5NNNC,0402,2,Samsung,base,1,2026-11-21,"100nF 16V X7R 0402",https://example.invalid/c.pdf,22560770,1-9:0.003,{},1,EAR99,1,SMT,1,0,0,1
+C192336,2026-11-21,1,1,Resistor,Thick Film,0402WGF4701TCE,0402,2,Uniroyal,base,1,2026-11-21,"Thick film resistor 4k7 1%",https://example.invalid/r.pdf,950000,1-9:0.002,{},1,EAR99,1,SMT,1,0,0,1
+C165948,2026-11-21,1,1,Connector,USB-C,TYPE-C-31-M-12,SMD,16,HRO,expand,0,2026-11-21,"USB Type-C receptacle 16 pin",https://example.invalid/u.pdf,210000,1-9:0.045,{},1,EAR99,1,SMT,1,0,0,0

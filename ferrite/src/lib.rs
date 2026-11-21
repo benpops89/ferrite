@@ -3,10 +3,12 @@ pub mod export;
 pub mod gate;
 pub mod ml;
 pub mod parts_bin;
+pub mod parts;
 pub mod pcb;
 pub mod placer;
 pub mod raster;
 pub mod router;
+pub mod skills;
 pub mod compile;
 pub mod dataset;
 pub mod design;
@@ -52,8 +54,56 @@ fn dispatch(args: Cli) -> Result<()> {
         } => cmd_route(&r#in, out.as_deref(), layers, incremental, net, no_ml, args.json),
         Command::Gate { r#in } => cmd_gate(&r#in, args.json),
         Command::Export { r#in, out } => cmd_export(&r#in, &out, args.json),
-        Command::Parts { .. } => unimplemented!("ferrite parts"),
-        Command::Skills { .. } => unimplemented!("ferrite skills"),
+        Command::Parts { command } => match command {
+            cli::PartsCommand::Refresh => {
+                let cache = parts::default_cache_path();
+                let written = parts::refresh(&cache)?;
+                if args.json {
+                    println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                        "cache": written.display().to_string(),
+                    }))?);
+                } else {
+                    println!("downloaded JLCPCB Basic+Preferred catalogue -> {}", written.display());
+                }
+                Ok(())
+            }
+            cli::PartsCommand::Search { query, basic_only } => {
+                let cache = parts::default_cache_path();
+                let hits = parts::search_filtered(&cache, &query, basic_only)?;
+                if args.json {
+                    println!("{}", serde_json::to_string_pretty(&hits)?);
+                } else if hits.is_empty() {
+                    println!("no parts matched `{query}`");
+                } else {
+                    for part in hits.iter().take(25) {
+                        println!("{}", part.label());
+                    }
+                    if hits.len() > 25 {
+                        println!("... {} more", hits.len() - 25);
+                    }
+                }
+                Ok(())
+            }
+            cli::PartsCommand::Stock { lcsc } => {
+                let cache = parts::default_cache_path();
+                let report = parts::stock(&cache, &lcsc)?;
+                if args.json {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    println!("{}", report.summary());
+                }
+                Ok(())
+            }
+        },
+        Command::Skills { command } => match command {
+            cli::SkillsCommand::Install {
+                target,
+                global,
+                local,
+                dir,
+                yes,
+            } => cmd_skills_install(target, global, local, dir, yes, args.json),
+        },
         Command::ExportDataset { in_dir, out_dir, layers } => {
             cmd_export_dataset(&in_dir, &out_dir, layers, args.json)
         }
@@ -116,6 +166,52 @@ fn cmd_place(
             report.edge_overflows,
             report.hpwl_mm
         );
+    }
+    Ok(())
+}
+
+fn cmd_skills_install(
+    target: Option<cli::SkillTarget>,
+    global: bool,
+    local: bool,
+    dir: Option<std::path::PathBuf>,
+    yes: bool,
+    json: bool,
+) -> Result<()> {
+    let scope = if global {
+        skills::Scope::Global
+    } else {
+        let _ = local;
+        skills::Scope::Local
+    };
+
+    let mut scope = scope;
+    let mut target = match (dir, target) {
+        (Some(path), _) => Some(skills::Target::Custom(path)),
+        (None, Some(cli::SkillTarget::Claude)) => Some(skills::Target::Claude),
+        (None, Some(cli::SkillTarget::Cursor)) => Some(skills::Target::Cursor),
+        (None, Some(cli::SkillTarget::Agents)) => Some(skills::Target::Agents),
+        (None, None) => None,
+    };
+
+    // Only ask when a human is at a terminal and nothing was specified.
+    if !yes && target.is_none() && !global && !local {
+        if let Some((t, s)) = skills::prompt()? {
+            target = Some(t);
+            scope = s;
+        }
+    }
+
+    let target = target.unwrap_or(skills::Target::Agents);
+    let written = skills::install(&target, &scope, yes)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "installed": written.display().to_string(),
+            "bytes": skills::SKILL_MD.len(),
+        }))?);
+    } else {
+        println!("installed ferrite skill -> {}", written.display());
+        println!("Tell your agent to read that file before designing a board.");
     }
     Ok(())
 }
