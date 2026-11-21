@@ -182,7 +182,27 @@ fn instantiate(
                 }
             }
             Some("property") => {
-                // KiCad 8+ uses (property "Reference" ...)
+                // KiCad 9/10 footprints carry the reference and value as
+                // properties. They must be rewritten, not dropped, or the
+                // compiled board loses every designator.
+                let mut property = match node {
+                    Node::List(items) => items.clone(),
+                    Node::Atom(_) => continue,
+                };
+                match property.get(1).and_then(Node::atom) {
+                    Some("Reference") => {
+                        if let Some(slot) = property.get_mut(2) {
+                            *slot = Node::Atom(part.reference.clone());
+                        }
+                    }
+                    Some("Value") => {
+                        if let Some(slot) = property.get_mut(2) {
+                            *slot = Node::Atom(bin_part.value.clone());
+                        }
+                    }
+                    _ => {}
+                }
+                out.push(Node::List(property));
             }
             Some("pad") => {
                 let number = node.arg_atom(0).unwrap_or("").to_string();

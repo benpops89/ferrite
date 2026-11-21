@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 
 /// The pinned Basic + Preferred catalogue.
 pub const CATALOG_URL: &str =
-    "https://cdfer.github.io/jlcpcb-parts-database/jlcpcb-basic-preferred-parts.csv";
+    "https://cdfer.github.io/jlcpcb-parts-database/jlcpcb-components-basic-preferred.csv";
 
 /// Where the catalogue lives in the user cache.
 pub fn default_cache_path() -> PathBuf {

@@ -1,0 +1,69 @@
+{
+  "_comment": "Curated, verified parts for ferrite boards. Every entry pairs a real KiCad footprint (copied from the KiCad 10 library, /usr/share/kicad/footprints) with a JLCPCB LCSC number checked against the live catalogue. Add parts deliberately; never guess an LCSC number.",
+  "parts": [
+    {
+      "name": "esp32-wroom-32d",
+      "lcsc": "C529577",
+      "value": "ESP32-WROOM-32D-N8",
+      "package": "SMD,25.5x18mm",
+      "basic": false,
+      "footprint": "footprints/esp32_wroom_32d.kicad_mod"
+    },
+    {
+      "name": "esp32-s3-wroom-1",
+      "lcsc": "C2913198",
+      "value": "ESP32-S3-WROOM-1-N8",
+      "package": "SMD,25.5x18mm",
+      "basic": false,
+      "footprint": "footprints/esp32_s3_wroom_1.kicad_mod"
+    },
+    {
+      "name": "rp2040",
+      "lcsc": "C2040",
+      "value": "RP2040",
+      "package": "LQFN-56(7x7)",
+      "basic": false,
+      "footprint": "footprints/rp2040_qfn56.kicad_mod"
+    },
+    {
+      "name": "usb-c-16p",
+      "lcsc": "C165948",
+      "value": "TYPE-C-31-M-12",
+      "package": "USB-C-SMD-16P",
+      "basic": false,
+      "footprint": "footprints/usb_c_16p.kicad_mod"
+    },
+    {
+      "name": "res-0402-10k",
+      "lcsc": "C25744",
+      "value": "10k",
+      "package": "0402",
+      "basic": true,
+      "footprint": "footprints/r_0402.kicad_mod"
+    },
+    {
+      "name": "cap-0402-100n",
+      "lcsc": "C1525",
+      "value": "100nF",
+      "package": "0402",
+      "basic": true,
+      "footprint": "footprints/c_0402.kicad_mod"
+    },
+    {
+      "name": "led-0603-red",
+      "lcsc": "C2286",
+      "value": "Red LED",
+      "package": "0603",
+      "basic": true,
+      "footprint": "footprints/led_0603.kicad_mod"
+    },
+    {
+      "name": "sw-tactile",
+      "lcsc": "C231329",
+      "value": "B3U-1000P",
+      "package": "SMD,3x2.5mm",
+      "basic": false,
+      "footprint": "footprints/sw_tactile.kicad_mod"
+    }
+  ]
+}
