@@ -2,6 +2,7 @@ pub mod cli;
 pub mod ml;
 pub mod parts_bin;
 pub mod pcb;
+pub mod placer;
 pub mod raster;
 pub mod compile;
 pub mod dataset;
@@ -20,7 +21,24 @@ pub fn run() -> Result<()> {
 fn dispatch(args: Cli) -> Result<()> {
     match args.command {
         Command::New { design, bin, out } => cmd_new(&design, &bin, &out, args.json),
-        Command::Place { .. } => unimplemented!("ferrite place"),
+        Command::Place {
+            r#in,
+            out,
+            lock,
+            lock_existing,
+            warm_start,
+            no_ml,
+            seed,
+        } => cmd_place(
+            &r#in,
+            out.as_deref(),
+            &lock,
+            lock_existing,
+            warm_start,
+            no_ml,
+            seed,
+            args.json,
+        ),
         Command::Route { .. } => unimplemented!("ferrite route"),
         Command::Gate { .. } => unimplemented!("ferrite gate"),
         Command::Export { .. } => unimplemented!("ferrite export"),
@@ -30,6 +48,63 @@ fn dispatch(args: Cli) -> Result<()> {
             cmd_export_dataset(&in_dir, &out_dir, layers, args.json)
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_place(
+    input: &std::path::Path,
+    out: Option<&std::path::Path>,
+    lock: &[String],
+    lock_existing: bool,
+    warm_start: bool,
+    no_ml: bool,
+    seed: u64,
+    json: bool,
+) -> Result<()> {
+    let text = std::fs::read_to_string(input)?;
+    let mut forms = pcb::sexp::parse(&text)?;
+    let mut board = pcb::model::parse_board(&forms)?;
+
+    let opts = placer::PlaceOptions {
+        lock: lock.to_vec(),
+        lock_existing,
+        warm_start,
+        seed,
+        no_ml,
+        ..Default::default()
+    };
+
+    let model = if no_ml { None } else { None }; // ONNX model arrives in the ml plan.
+    let report = placer::anneal(&mut board, &opts, model)?;
+
+    for fp in &board.footprints {
+        pcb::write::set_footprint_at(&mut forms, &fp.reference, fp.at.0, fp.at.1, fp.rot)?;
+        pcb::write::rewrite_pad_offsets(&mut forms, &fp.reference)?;
+    }
+
+    if let Some(out_path) = out {
+        std::fs::write(out_path, pcb::sexp::to_string(&forms))?;
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+            "overlaps": report.overlaps,
+            "edge_overflows": report.edge_overflows,
+            "hpwl_mm": report.hpwl_mm,
+            "hotspot": report.hotspot,
+            "max_displacement_mm": report.max_displacement_mm,
+            "out": out.map(|p| p.display().to_string()),
+        }))?);
+    } else {
+        println!(
+            "placed {} footprints: {} overlaps, {} edge overflows, HPWL {:.2} mm",
+            board.footprints.len(),
+            report.overlaps,
+            report.edge_overflows,
+            report.hpwl_mm
+        );
+    }
+    Ok(())
 }
 
 fn cmd_export_dataset(

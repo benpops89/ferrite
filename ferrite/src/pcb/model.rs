@@ -28,7 +28,10 @@ impl Rect {
 pub struct Pad {
     pub number: String,
     pub net_id: i32,
+    /// Absolute board position (derived from `offset` and the footprint transform).
     pub pos: (f64, f64),
+    /// Unrotated offset from the footprint origin, in millimetres.
+    pub offset: (f64, f64),
     pub size: (f64, f64),
     pub layers: Vec<String>,
 }
@@ -39,15 +42,27 @@ pub struct Footprint {
     pub at: (f64, f64),
     pub rot: f64,
     pub pads: Vec<Pad>,
+    /// Courtyard rectangle in *local* footprint coordinates, before the
+    /// footprint transform is applied.
     pub courtyard: Option<Rect>,
 }
 
 impl Footprint {
+    /// Move/rotate the footprint, keeping pad positions in sync.
+    pub fn reposition(&mut self, at: (f64, f64), rot: f64) {
+        self.at = at;
+        self.rot = rot;
+        for pad in &mut self.pads {
+            let r = rotate(pad.offset, rot);
+            pad.pos = (at.0 + r.0, at.1 + r.1);
+        }
+    }
+
     /// Bounding box of the footprint in board coordinates, from pads (expanded
     /// to pad extents) and courtyard when present.
     pub fn bounds(&self) -> Rect {
-        if let Some(cy) = self.courtyard {
-            return cy;
+        if let Some(local) = self.courtyard {
+            return transform_rect(local, self.at, self.rot);
         }
         if self.pads.is_empty() {
             return Rect {
@@ -234,6 +249,7 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
             number,
             net_id,
             pos: (at.0 + rotated.0, at.1 + rotated.1),
+            offset: rel,
             size,
             layers,
         });
@@ -249,7 +265,8 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
 }
 
 fn parse_courtyard(node: &Node) -> Option<Rect> {
-    let mut rect: Option<Rect> = None;
+    let mut extents: Option<(f64, f64, f64, f64)> = None;
+
     for line in node.find_all("fp_line") {
         let layer = line.find("layer").and_then(|l| l.arg_atom(0))?;
         if layer != "F.CrtYd" && layer != "B.CrtYd" {
@@ -257,25 +274,50 @@ fn parse_courtyard(node: &Node) -> Option<Rect> {
         }
         let start = parse_xy(line.find("start"), "courtyard start").ok()?;
         let end = parse_xy(line.find("end"), "courtyard end").ok()?;
-        let (min_x, max_x) = (start.0.min(end.0), start.0.max(end.0));
-        let (min_y, max_y) = (start.1.min(end.1), start.1.max(end.1));
-        let candidate = Rect {
-            x: min_x,
-            y: min_y,
-            w: max_x - min_x,
-            h: max_y - min_y,
-        };
-        rect = Some(match rect {
-            None => candidate,
-            Some(acc) => Rect {
-                x: acc.x.min(candidate.x),
-                y: acc.y.min(candidate.y),
-                w: acc.x.max(candidate.x) + acc.w.max(candidate.w) - acc.x.min(candidate.x),
-                h: acc.y.max(candidate.y) + acc.h.max(candidate.h) - acc.y.min(candidate.y),
-            },
-        });
+        for (x, y) in [start, end] {
+            extents = Some(match extents {
+                None => (x, y, x, y),
+                Some((min_x, min_y, max_x, max_y)) => {
+                    (min_x.min(x), min_y.min(y), max_x.max(x), max_y.max(y))
+                }
+            });
+        }
     }
-    rect
+
+    extents.map(|(min_x, min_y, max_x, max_y)| Rect {
+        x: min_x,
+        y: min_y,
+        w: max_x - min_x,
+        h: max_y - min_y,
+    })
+}
+
+/// Rotate and translate a local rectangle into board coordinates.
+pub fn transform_rect(local: Rect, at: (f64, f64), rot: f64) -> Rect {
+    let corners = [
+        (local.x, local.y),
+        (local.x + local.w, local.y),
+        (local.x, local.y + local.h),
+        (local.x + local.w, local.y + local.h),
+    ];
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for corner in corners {
+        let r = rotate(corner, rot);
+        let (x, y) = (at.0 + r.0, at.1 + r.1);
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(x);
+        max_y = max_y.max(y);
+    }
+    Rect {
+        x: min_x,
+        y: min_y,
+        w: max_x - min_x,
+        h: max_y - min_y,
+    }
 }
 
 fn parse_outline(root: &Node) -> Result<Option<Rect>> {

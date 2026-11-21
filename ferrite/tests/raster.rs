@@ -16,6 +16,7 @@ fn board_with_pad_at(cx: f64, cy: f64) -> Board {
                 number: "1".into(),
                 net_id: 1,
                 pos: (cx, cy),
+                offset: (0.0, 0.0),
                 size: (2.0, 2.0),
                 layers: vec!["F.Cu".into()],
             }],
@@ -99,6 +100,7 @@ fn two_pad_board(net_id: i32, net_name: &str) -> Board {
         number: "2".into(),
         net_id,
         pos: (80.0, 80.0),
+        offset: (60.0, 60.0),
         size: (2.0, 2.0),
         layers: vec!["F.Cu".into()],
     });
