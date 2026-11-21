@@ -1,0 +1,336 @@
+//! Structured view of a `.kicad_pcb` board.
+
+use crate::error::{Error, Result};
+use crate::pcb::sexp::Node;
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Rect {
+    pub fn contains(&self, (x, y): (f64, f64)) -> bool {
+        x >= self.x && x <= self.x + self.w && y >= self.y && y <= self.y + self.h
+    }
+
+    pub fn intersects(&self, other: &Rect) -> bool {
+        self.x < other.x + other.w
+            && other.x < self.x + self.w
+            && self.y < other.y + other.h
+            && other.y < self.y + self.h
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pad {
+    pub number: String,
+    pub net_id: i32,
+    pub pos: (f64, f64),
+    pub size: (f64, f64),
+    pub layers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Footprint {
+    pub reference: String,
+    pub at: (f64, f64),
+    pub rot: f64,
+    pub pads: Vec<Pad>,
+    pub courtyard: Option<Rect>,
+}
+
+impl Footprint {
+    /// Bounding box of the footprint in board coordinates, from pads (expanded
+    /// to pad extents) and courtyard when present.
+    pub fn bounds(&self) -> Rect {
+        if let Some(cy) = self.courtyard {
+            return cy;
+        }
+        if self.pads.is_empty() {
+            return Rect {
+                x: self.at.0,
+                y: self.at.1,
+                w: 0.0,
+                h: 0.0,
+            };
+        }
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for pad in &self.pads {
+            min_x = min_x.min(pad.pos.0 - pad.size.0 / 2.0);
+            max_x = max_x.max(pad.pos.0 + pad.size.0 / 2.0);
+            min_y = min_y.min(pad.pos.1 - pad.size.1 / 2.0);
+            max_y = max_y.max(pad.pos.1 + pad.size.1 / 2.0);
+        }
+        Rect {
+            x: min_x,
+            y: min_y,
+            w: max_x - min_x,
+            h: max_y - min_y,
+        }
+    }
+
+    pub fn pad(&self, number: &str) -> Option<&Pad> {
+        self.pads.iter().find(|p| p.number == number)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Net {
+    pub id: i32,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Segment {
+    pub start: (f64, f64),
+    pub end: (f64, f64),
+    pub width: f64,
+    pub layer: String,
+    pub net_id: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Via {
+    pub at: (f64, f64),
+    pub size: f64,
+    pub drill: f64,
+    pub net_id: i32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Board {
+    pub outline: Option<Rect>,
+    pub nets: Vec<Net>,
+    pub footprints: Vec<Footprint>,
+    pub segments: Vec<Segment>,
+    pub vias: Vec<Via>,
+}
+
+pub fn net_name(board: &Board, id: i32) -> Option<&str> {
+    board
+        .nets
+        .iter()
+        .find(|n| n.id == id)
+        .map(|n| n.name.as_str())
+}
+
+/// Rotate a relative offset by `rot` degrees, KiCad convention (y grows down,
+/// positive rotation is counter-clockwise on screen).
+pub fn rotate(offset: (f64, f64), rot: f64) -> (f64, f64) {
+    let radians = rot.to_radians();
+    let (sin, cos) = radians.sin_cos();
+    (
+        offset.0 * cos + offset.1 * sin,
+        -offset.0 * sin + offset.1 * cos,
+    )
+}
+
+pub fn parse_board(forms: &[Node]) -> Result<Board> {
+    let root = forms
+        .iter()
+        .find(|f| f.head() == Some("kicad_pcb"))
+        .ok_or_else(|| Error::msg("no `kicad_pcb` form found"))?;
+
+    let mut board = Board::default();
+
+    for node in root.find_all("net") {
+        let id = node
+            .arg_i64(0)
+            .ok_or_else(|| Error::msg("`net` without numeric id"))? as i32;
+        let name = node.arg_atom(1).unwrap_or("").to_string();
+        board.nets.push(Net { id, name });
+    }
+
+    for node in root.find_all("footprint") {
+        board.footprints.push(parse_footprint(node)?);
+    }
+
+    for node in root.find_all("segment") {
+        let start = parse_xy(node.find("start"), "segment start")?;
+        let end = parse_xy(node.find("end"), "segment end")?;
+        board.segments.push(Segment {
+            start,
+            end,
+            width: node
+                .find("width")
+                .and_then(|w| w.arg_f64(0))
+                .unwrap_or(0.25),
+            layer: node
+                .find("layer")
+                .and_then(|l| l.arg_atom(0))
+                .unwrap_or("F.Cu")
+                .to_string(),
+            net_id: node.find("net").and_then(|n| n.arg_i64(0)).unwrap_or(0) as i32,
+        });
+    }
+
+    for node in root.find_all("via") {
+        board.vias.push(Via {
+            at: parse_xy(node.find("at"), "via at")?,
+            size: node.find("size").and_then(|s| s.arg_f64(0)).unwrap_or(0.6),
+            drill: node.find("drill").and_then(|d| d.arg_f64(0)).unwrap_or(0.3),
+            net_id: node.find("net").and_then(|n| n.arg_i64(0)).unwrap_or(0) as i32,
+        });
+    }
+
+    board.outline = parse_outline(root)?;
+    Ok(board)
+}
+
+fn parse_footprint(node: &Node) -> Result<Footprint> {
+    let reference = node
+        .find_all("fp_text")
+        .into_iter()
+        .find(|t| t.arg_atom(0) == Some("reference"))
+        .and_then(|t| t.arg_atom(1))
+        .or_else(|| {
+            node.find_all("property")
+                .into_iter()
+                .find(|p| p.arg_atom(0) == Some("Reference"))
+                .and_then(|p| p.arg_atom(1))
+        })
+        .ok_or_else(|| Error::msg("footprint without a reference designator"))?
+        .to_string();
+
+    let at_node = node
+        .find("at")
+        .ok_or_else(|| Error::msg(format!("footprint {reference} has no `at`")))?;
+    let at = (
+        at_node
+            .arg_f64(0)
+            .ok_or_else(|| Error::msg(format!("footprint {reference} has a bad x")))?,
+        at_node
+            .arg_f64(1)
+            .ok_or_else(|| Error::msg(format!("footprint {reference} has a bad y")))?,
+    );
+    let rot = at_node.arg_f64(2).unwrap_or(0.0);
+
+    let mut pads = Vec::new();
+    for pad_node in node.find_all("pad") {
+        let number = pad_node.arg_atom(0).unwrap_or("").to_string();
+        let rel = parse_xy(pad_node.find("at"), "pad at").unwrap_or((0.0, 0.0));
+        let rotated = rotate(rel, rot);
+        let size = pad_node
+            .find("size")
+            .map(|s| (s.arg_f64(0).unwrap_or(0.0), s.arg_f64(1).unwrap_or(0.0)))
+            .unwrap_or((0.0, 0.0));
+        let layers = pad_node
+            .find("layers")
+            .map(|l| {
+                l.args()
+                    .iter()
+                    .filter_map(|a| a.atom().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let net_id = pad_node.find("net").and_then(|n| n.arg_i64(0)).unwrap_or(0) as i32;
+        pads.push(Pad {
+            number,
+            net_id,
+            pos: (at.0 + rotated.0, at.1 + rotated.1),
+            size,
+            layers,
+        });
+    }
+
+    Ok(Footprint {
+        reference,
+        at,
+        rot,
+        pads,
+        courtyard: parse_courtyard(node),
+    })
+}
+
+fn parse_courtyard(node: &Node) -> Option<Rect> {
+    let mut rect: Option<Rect> = None;
+    for line in node.find_all("fp_line") {
+        let layer = line.find("layer").and_then(|l| l.arg_atom(0))?;
+        if layer != "F.CrtYd" && layer != "B.CrtYd" {
+            continue;
+        }
+        let start = parse_xy(line.find("start"), "courtyard start").ok()?;
+        let end = parse_xy(line.find("end"), "courtyard end").ok()?;
+        let (min_x, max_x) = (start.0.min(end.0), start.0.max(end.0));
+        let (min_y, max_y) = (start.1.min(end.1), start.1.max(end.1));
+        let candidate = Rect {
+            x: min_x,
+            y: min_y,
+            w: max_x - min_x,
+            h: max_y - min_y,
+        };
+        rect = Some(match rect {
+            None => candidate,
+            Some(acc) => Rect {
+                x: acc.x.min(candidate.x),
+                y: acc.y.min(candidate.y),
+                w: acc.x.max(candidate.x) + acc.w.max(candidate.w) - acc.x.min(candidate.x),
+                h: acc.y.max(candidate.y) + acc.h.max(candidate.h) - acc.y.min(candidate.y),
+            },
+        });
+    }
+    rect
+}
+
+fn parse_outline(root: &Node) -> Result<Option<Rect>> {
+    let mut extents: Option<(f64, f64, f64, f64)> = None;
+    let mut include = |x: f64, y: f64| {
+        extents = Some(match extents {
+            None => (x, y, x, y),
+            Some((min_x, min_y, max_x, max_y)) => {
+                (min_x.min(x), min_y.min(y), max_x.max(x), max_y.max(y))
+            }
+        });
+    };
+
+    for key in ["gr_line", "gr_rect", "gr_arc", "gr_poly", "gr_circle"] {
+        for node in root.find_all(key) {
+            let on_edge = node
+                .find("layer")
+                .and_then(|l| l.arg_atom(0))
+                .map(|l| l == "Edge.Cuts")
+                .unwrap_or(false);
+            if !on_edge {
+                continue;
+            }
+            for point_key in ["start", "end", "center", "mid"] {
+                if let Some(p) = node.find(point_key) {
+                    if let (Some(x), Some(y)) = (p.arg_f64(0), p.arg_f64(1)) {
+                        include(x, y);
+                    }
+                }
+            }
+            if let Some(poly) = node.find("pts") {
+                for pt in poly.find_all("xy") {
+                    if let (Some(x), Some(y)) = (pt.arg_f64(0), pt.arg_f64(1)) {
+                        include(x, y);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(extents.map(|(min_x, min_y, max_x, max_y)| Rect {
+        x: min_x,
+        y: min_y,
+        w: max_x - min_x,
+        h: max_y - min_y,
+    }))
+}
+
+fn parse_xy(node: Option<&Node>, what: &str) -> Result<(f64, f64)> {
+    let node = node.ok_or_else(|| Error::msg(format!("missing {what}")))?;
+    let x = node
+        .arg_f64(0)
+        .ok_or_else(|| Error::msg(format!("{what}: bad x")))?;
+    let y = node
+        .arg_f64(1)
+        .ok_or_else(|| Error::msg(format!("{what}: bad y")))?;
+    Ok((x, y))
+}
