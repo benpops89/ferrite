@@ -1,0 +1,7 @@
+LCSC,Category,Model,Manufacturer,Package,Description,Stock,Price,Type
+C701341,Module,ESP32-WROOM-32D,Espressif,ESP32-WROOM-32D,"ESP32 module, 4MB flash, WiFi+BT",4820,2.35,Basic
+C25744,Resistor,10k,Uniroyal,0402,"Thick film resistor 10k 0402 1%",1200000,0.002,Basic
+C2286,LED,Red,Kingbright,0603,"Red LED 0603",320000,0.012,Basic
+C165948,Capacitor,100n,Murata,0402,"MLCC 100nF 16V X7R 0402",800000,0.003,Basic
+C192336,Resistor,4k7,Panasonic,0402,"Thick film resistor 4k7 0402",950000,0.002,Basic
+C6186,Connector,USB-C-16P,"Shenzhen",USB-C-SMD,"USB Type-C receptacle 16 pin",210000,0.045,Extended

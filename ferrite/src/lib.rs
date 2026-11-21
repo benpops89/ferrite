@@ -3,6 +3,7 @@ pub mod export;
 pub mod gate;
 pub mod ml;
 pub mod parts_bin;
+pub mod parts;
 pub mod pcb;
 pub mod placer;
 pub mod raster;
@@ -53,7 +54,38 @@ fn dispatch(args: Cli) -> Result<()> {
         } => cmd_route(&r#in, out.as_deref(), layers, incremental, net, no_ml, args.json),
         Command::Gate { r#in } => cmd_gate(&r#in, args.json),
         Command::Export { r#in, out } => cmd_export(&r#in, &out, args.json),
-        Command::Parts { .. } => unimplemented!("ferrite parts"),
+        Command::Parts { command } => match command {
+            cli::PartsCommand::Refresh => {
+                let cache = parts::default_cache_path();
+                let written = parts::refresh(&cache)?;
+                if args.json {
+                    println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                        "cache": written.display().to_string(),
+                    }))?);
+                } else {
+                    println!("downloaded JLCPCB Basic+Preferred catalogue -> {}", written.display());
+                }
+                Ok(())
+            }
+            cli::PartsCommand::Search { query, basic_only } => {
+                let cache = parts::default_cache_path();
+                let hits = parts::search_filtered(&cache, &query, basic_only)?;
+                if args.json {
+                    println!("{}", serde_json::to_string_pretty(&hits)?);
+                } else if hits.is_empty() {
+                    println!("no parts matched `{query}`");
+                } else {
+                    for part in hits.iter().take(25) {
+                        println!("{}", part.label());
+                    }
+                    if hits.len() > 25 {
+                        println!("... {} more", hits.len() - 25);
+                    }
+                }
+                Ok(())
+            }
+            cli::PartsCommand::Stock { .. } => unimplemented!("ferrite parts stock"),
+        },
         Command::Skills { command } => match command {
             cli::SkillsCommand::Install {
                 target,

@@ -25,6 +25,7 @@ rand = "0.8"
 rand_chacha = "0.3"
 dialoguer = "0.11"
 dirs = "5"
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [features]
 default = []
