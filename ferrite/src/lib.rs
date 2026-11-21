@@ -84,7 +84,16 @@ fn dispatch(args: Cli) -> Result<()> {
                 }
                 Ok(())
             }
-            cli::PartsCommand::Stock { .. } => unimplemented!("ferrite parts stock"),
+            cli::PartsCommand::Stock { lcsc } => {
+                let cache = parts::default_cache_path();
+                let report = parts::stock(&cache, &lcsc)?;
+                if args.json {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    println!("{}", report.summary());
+                }
+                Ok(())
+            }
         },
         Command::Skills { command } => match command {
             cli::SkillsCommand::Install {

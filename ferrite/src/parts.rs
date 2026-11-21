@@ -201,3 +201,108 @@ fn split_csv(line: &str) -> Vec<String> {
     out.push(field);
     out
 }
+
+/// Stock for one part, with the pool it came from named explicitly.
+///
+/// JLCPCB *assembly* stock (what PCBA draws from) and LCSC *retail* stock are
+/// different inventories. A part can read 0 at LCSC and still have millions for
+/// assembly, so the two are never merged into one number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StockReport {
+    pub lcsc: String,
+    /// Live JLCPCB assembly stock, only when an API key is configured.
+    pub assembly_stock: Option<u64>,
+    /// LCSC retail stock, only when a live source answered.
+    pub retail_stock: Option<u64>,
+    /// Stock recorded in the downloaded catalogue snapshot.
+    pub snapshot_stock: Option<u64>,
+    /// `"live-api"` or `"local-db"`.
+    pub source: String,
+    /// Which inventory the numbers describe.
+    pub pool: String,
+}
+
+impl StockReport {
+    pub fn summary(&self) -> String {
+        match self.assembly_stock {
+            Some(n) => format!(
+                "{}: {n} in JLCPCB assembly stock (live-api)",
+                self.lcsc
+            ),
+            None => format!(
+                "{}: snapshot says {:?} (jlcpcb-assembly catalog, local-db); \
+                 check live assembly stock before ordering",
+                self.lcsc, self.snapshot_stock
+            ),
+        }
+    }
+}
+
+/// Look up stock using only what is local.
+pub fn stock(cache: &Path, lcsc: &str) -> Result<StockReport> {
+    stock_with_key(cache, lcsc, None)
+}
+
+/// Look up stock, using the JLCPCB Open Platform API when a key is supplied.
+///
+/// There is no search endpoint on that API; it answers per-part queries only,
+/// which is exactly what this function needs.
+pub fn stock_with_key(cache: &Path, lcsc: &str, api_key: Option<&str>) -> Result<StockReport> {
+    let all = load_all(cache)?;
+    let part = all
+        .iter()
+        .find(|p| p.lcsc.eq_ignore_ascii_case(lcsc))
+        .ok_or_else(|| {
+            Error::msg(format!(
+                "`{lcsc}` is not in the local JLCPCB catalogue. \
+                 Run `ferrite parts refresh`, or check the LCSC number."
+            ))
+        })?;
+
+    let key = api_key
+        .map(str::to_string)
+        .or_else(|| std::env::var("JLCPCB_API_KEY").ok())
+        .filter(|k| !k.trim().is_empty());
+
+    match key.and_then(|k| live_assembly_stock(&k, lcsc).ok()) {
+        Some(live) => Ok(StockReport {
+            lcsc: part.lcsc.clone(),
+            assembly_stock: Some(live),
+            retail_stock: None,
+            snapshot_stock: part.stock,
+            source: "live-api".into(),
+            pool: "jlcpcb-assembly".into(),
+        }),
+        None => Ok(StockReport {
+            lcsc: part.lcsc.clone(),
+            assembly_stock: None,
+            retail_stock: None,
+            snapshot_stock: part.stock,
+            source: "local-db".into(),
+            pool: "jlcpcb-assembly".into(),
+        }),
+    }
+}
+
+/// Query the JLCPCB Open Platform for live assembly stock.
+fn live_assembly_stock(api_key: &str, lcsc: &str) -> Result<u64> {
+    let body = serde_json::json!({
+        "componentCode": lcsc,
+        "key": api_key,
+    })
+    .to_string();
+    let response = ureq::post("https://open.jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/getComponentDetailByCode")
+        .set("Content-Type", "application/json")
+        .send_string(&body)
+        .map_err(|e| Error::msg(format!("JLCPCB stock lookup failed: {e}")))?;
+    let text = response
+        .into_string()
+        .map_err(|e| Error::msg(format!("JLCPCB stock lookup returned no body: {e}")))?;
+    let value: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| Error::msg(format!("JLCPCB stock lookup returned bad JSON: {e}")))?;
+    value
+        .pointer("/data/stockCount")
+        .or_else(|| value.pointer("/data/stock"))
+        .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        .ok_or_else(|| Error::msg("JLCPCB stock lookup had no stock field"))
+}
