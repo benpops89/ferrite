@@ -88,8 +88,10 @@ fn a_model_can_be_passed_to_the_router() {
 fn router_alpha_of_zero_disables_the_bias() {
     let mut with_bias = board();
     let mut without = board();
-    let mut opt_a = RouteOptions::default();
-    opt_a.alpha = 0.0;
+    let opt_a = RouteOptions {
+        alpha: 0.0,
+        ..Default::default()
+    };
     let a = route(&mut with_bias, &opt_a, Some(&model())).unwrap();
     let b = route(&mut without, &RouteOptions::default(), Some(&NoopModel)).unwrap();
     assert_eq!(a.routed, b.routed);

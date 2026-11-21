@@ -2,6 +2,7 @@
 name = "ferrite"
 version = "0.1.0"
 edition = "2021"
+build = "build.rs"
 rust-version = "1.80"
 description = "PCB compiler: netlist + parts bin -> routed, DRC-clean, JLCPCB-ready board"
 license = "MIT"

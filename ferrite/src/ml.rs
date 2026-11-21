@@ -41,9 +41,12 @@ pub fn flatten_input(x: &ndarray::Array3<f32>) -> Vec<f32> {
 /// Input tensor shape the model contract fixes.
 const INPUT_SHAPE: [usize; 4] = [1, 3, GRID_SIZE, GRID_SIZE];
 
+/// The optimised inference graph tract builds from the ONNX file.
+type Plan = SimplePlan<TypedFact, Box<dyn TypedOp>, Graph<TypedFact, Box<dyn TypedOp>>>;
+
 /// A trained `CongestionUNet` running through `tract-onnx`.
 pub struct OnnxModel {
-    plan: SimplePlan<TypedFact, Box<dyn TypedOp>, Graph<TypedFact, Box<dyn TypedOp>>>,
+    plan: Plan,
     input_name: String,
     output_name: String,
 }
@@ -89,8 +92,10 @@ impl OnnxModel {
     pub fn embedded() -> Option<Self> {
         #[cfg(feature = "ml-asset")]
         {
-            let bytes: &[u8] = include_bytes!("../assets/congestion_v1.onnx");
-            Self::from_bytes(bytes).ok()
+            match crate::model_asset::MODEL_ONNX {
+                Some(bytes) => Self::from_bytes(bytes).ok(),
+                None => None,
+            }
         }
         #[cfg(not(feature = "ml-asset"))]
         {

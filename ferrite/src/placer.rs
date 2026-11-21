@@ -9,7 +9,7 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::error::{Error, Result};
-use crate::ml::{hotspot_score, DensityModel};
+use crate::ml::DensityModel;
 use crate::pcb::model::{Board, Footprint, Rect};
 use crate::raster::board_to_input;
 
