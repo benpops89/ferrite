@@ -13,3 +13,7 @@ UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
 [tasks.sync]
 description = "Install sinter's dependencies into the activated venv"
 run = "uv sync"
+
+[tasks.fetch]
+description = "Download routed boards from bshada/open-schematics into boards/"
+run = "uv sync --extra fetch && python src/fetch_boards.py --out boards --max-boards 600"

@@ -20,6 +20,11 @@ SPLIT = "train"
 PCB_START = re.compile(r"^\s*\(\s*kicad_pcb\b", re.IGNORECASE)
 MIN_BOARD_BYTES = 2_000
 
+# Only these columns are text. The dataset also carries rendered images
+# (`schematic_image`, `pcb_images`); decoding them costs gigabytes and one
+# corrupt thumbnail raises UnidentifiedImageError mid-stream, so never touch them.
+TEXT_COLUMNS = ("pcb_files", "name")
+
 
 def looks_like_board(text: Any) -> bool:
     if not isinstance(text, str):
@@ -62,11 +67,52 @@ def write_boards(
     return written
 
 
+def prepare_stream(dataset: Any) -> Any:
+    """Drop every non-text column before iteration.
+
+    Streams without `select_columns` (plain iterables) pass through untouched,
+    which keeps this usable in tests and with other data sources.
+    """
+    if not hasattr(dataset, "select_columns"):
+        return dataset
+    available = getattr(dataset, "column_names", None)
+    if available is None or all(name in available for name in TEXT_COLUMNS):
+        return dataset.select_columns(list(TEXT_COLUMNS))
+    # Unknown schema: keep the existing columns rather than guess.
+    return dataset
+
+
+def collect_boards(
+    stream: Any, max_boards: int | None = None, scan_rows: int | None = None
+) -> tuple[list[str], int, BaseException | None]:
+    """Read boards from a stream, keeping whatever arrived before a failure.
+
+    A single unreadable row must not throw away the whole fetch, so the error is
+    returned alongside the boards already collected.
+    """
+    boards: list[str] = []
+    scanned = 0
+    try:
+        for row in stream:
+            if scan_rows is not None and scanned >= scan_rows:
+                break
+            scanned += 1
+            boards.extend(extract_pcb_files([row]))
+            if max_boards is not None and len(boards) >= max_boards:
+                break
+            if scanned % 200 == 0:
+                print(f"scanned {scanned} rows, kept {len(boards)} boards", file=sys.stderr)
+    except Exception as error:  # noqa: BLE001 - a fetch must survive bad rows
+        return boards, scanned, error
+    return boards, scanned, None
+
+
 def stream_rows(limit: int | None) -> Iterable[dict[str, Any]]:
     from datasets import load_dataset  # imported lazily: heavy dependency
 
     dataset = load_dataset(DATASET, split=SPLIT, streaming=True)
-    for index, row in enumerate(dataset):
+    prepared = prepare_stream(dataset)
+    for index, row in enumerate(prepared):
         if limit is not None and index >= limit:
             return
         yield row
@@ -77,6 +123,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=Path("boards"))
     parser.add_argument("--max-boards", type=int, default=600)
     parser.add_argument(
+        "--start-index",
+        type=int,
+        default=0,
+        help="number boards from here (use the count already in --out to continue a run)",
+    )
+    parser.add_argument(
         "--scan-rows",
         type=int,
         default=None,
@@ -84,18 +136,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    scanned = 0
-    boards: list[str] = []
-    for row in stream_rows(args.scan_rows):
-        scanned += 1
-        boards.extend(extract_pcb_files([row]))
-        if len(boards) >= args.max_boards:
-            break
-        if scanned % 200 == 0:
-            print(f"scanned {scanned} rows, kept {len(boards)} boards", file=sys.stderr)
+    boards, scanned, error = collect_boards(
+        stream_rows(args.scan_rows), max_boards=args.max_boards, scan_rows=args.scan_rows
+    )
+    if error is not None:
+        print(
+            f"warning: stopped after {scanned} rows ({error}). "
+            f"Keeping the {len(boards)} boards read so far.",
+            file=sys.stderr,
+        )
 
-    written = write_boards(boards, args.out, max_boards=args.max_boards)
+    written = write_boards(
+        boards, args.out, start_index=args.start_index, max_boards=args.max_boards
+    )
     print(f"scanned {scanned} rows, wrote {len(written)} boards to {args.out}")
+    if error is not None and not written:
+        return 1
     return 0 if written else 1
 
 

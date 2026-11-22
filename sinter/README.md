@@ -8,7 +8,9 @@ fuses powder into a ferrite core.
 ## What it does
 
 1. `src/fetch_boards.py` streams `bshada/open-schematics` and writes routed
-   `.kicad_pcb` files to `boards/`.
+   `.kicad_pcb` files to `boards/`. It reads only the text columns: the dataset's
+   rendered-image columns are skipped, because decoding them is slow and one
+   corrupt thumbnail aborts the whole stream.
 2. `ferrite export-dataset` (the Rust side) rasterizes those boards into
    `data/*.npz` — `x` is `(3, 256, 256)`, `y` is `(1, 256, 256)`.
 3. `src/train_congestion.py` trains `CongestionUNet` and exports
@@ -43,8 +45,7 @@ dataset download.
 ```bash
 # 1. Fetch boards (streams the dataset; ~600 boards)
 cd sinter
-uv pip install datasets          # into the activated venv
-python src/fetch_boards.py --out boards --max-boards 600
+mise run fetch                   # uv sync --extra fetch, then the fetcher
 
 # 2. Rasterize with the exact code the router uses
 cd ../ferrite

@@ -63,3 +63,66 @@ def test_names_are_deterministic_across_runs(tmp_path):
     first = [p.name for p in write_boards(boards, tmp_path / "a")]
     second = [p.name for p in write_boards(boards, tmp_path / "b")]
     assert first == second
+
+
+class FakeStream:
+    """Records which columns were selected, like an IterableDataset would."""
+
+    def __init__(self, rows, available):
+        self.rows = rows
+        self.available = available
+        self.selected = None
+
+    def select_columns(self, columns):
+        missing = [c for c in columns if c not in self.available]
+        if missing:
+            raise ValueError(f"columns not found: {missing}")
+        clone = FakeStream(self.rows, self.available)
+        clone.selected = list(columns)
+        return clone
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+def test_only_text_columns_are_read():
+    """Image columns must never be decoded: one corrupt thumbnail aborts the run."""
+    from fetch_boards import TEXT_COLUMNS, prepare_stream
+
+    stream = FakeStream([ROW], available=["pcb_files", "name", "schematic_image", "pcb_images"])
+    prepared = prepare_stream(stream)
+    assert prepared.selected == list(TEXT_COLUMNS)
+    assert "schematic_image" not in prepared.selected
+    assert "pcb_images" not in prepared.selected
+
+
+def test_prepare_stream_tolerates_a_stream_without_select_columns():
+    from fetch_boards import prepare_stream
+
+    rows = [ROW]
+    assert list(prepare_stream(iter(rows))) == rows
+
+
+class ExplodingStream:
+    """Fails partway, like the real image decoder did."""
+
+    def __init__(self, good, then_raise):
+        self.good = good
+        self.then_raise = then_raise
+
+    def select_columns(self, columns):
+        return self
+
+    def __iter__(self):
+        yield from self.good
+        raise RuntimeError("cannot identify image file")
+
+
+def test_a_broken_batch_does_not_lose_what_was_already_kept(tmp_path):
+    from fetch_boards import collect_boards
+
+    stream = ExplodingStream([ROW, ROW], then_raise=True)
+    boards, scanned, error = collect_boards(stream, max_boards=100)
+    assert len(boards) == 2
+    assert scanned == 2
+    assert error is not None and "image" in str(error).lower()

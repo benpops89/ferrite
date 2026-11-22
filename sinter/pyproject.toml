@@ -9,10 +9,14 @@ dependencies = [
     "onnx>=1.16",
     "onnxruntime>=1.20",
     "matplotlib>=3.9",
+    "datasets>=5.2.0",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Only needed for `src/fetch_boards.py`; keeps torch-only users from pulling
+# pyarrow and the huggingface client.
+fetch = ["datasets>=3", "pillow>=10"]
 
 [dependency-groups]
 dev = ["pytest>=8"]
