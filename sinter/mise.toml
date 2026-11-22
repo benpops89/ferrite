@@ -1,0 +1,15 @@
+# sinter is a uv project: mise creates and activates its virtualenv.
+#
+# Walking into this directory puts `sinter/.venv/bin` first on PATH, and leaving
+# it takes it back out. `create|source` means the venv is created with uv when
+# missing, using the Python version the root mise.toml pins.
+[settings]
+python.uv_venv_auto = "create|source"
+
+[env]
+# Make uv use mise's interpreter instead of downloading its own.
+UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
+
+[tasks.sync]
+description = "Install sinter's dependencies into the activated venv"
+run = "uv sync"

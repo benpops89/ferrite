@@ -21,12 +21,19 @@ training tensors, so the model sees live boards exactly as it saw training ones.
 
 ## Local development
 
+`mise` owns the virtualenv. `sinter/mise.toml` enables
+`python.uv_venv_auto = "create|source"`, so walking into this directory creates
+`.venv` with uv if it is missing, activates it, and puts `sinter/.venv/bin` first
+on `PATH`. Walking back out deactivates it. There is nothing to source by hand.
+
 ```bash
 cd sinter
-uv venv --python 3.14 .venv
-uv pip install --python .venv/bin/python -e . --group dev
-.venv/bin/python -m pytest -q
+mise run sync        # uv sync: install dependencies from uv.lock
+python -m pytest -q   # runs against the activated venv
 ```
+
+`mise run sync` is the only setup step. It applies the checked-in `uv.lock`, so
+every machine gets the same torch build.
 
 The test suite synthesizes its own `.npz` samples, so it needs no GPU and no
 dataset download.
@@ -36,8 +43,8 @@ dataset download.
 ```bash
 # 1. Fetch boards (streams the dataset; ~600 boards)
 cd sinter
-uv pip install --python .venv/bin/python datasets
-.venv/bin/python src/fetch_boards.py --out boards --max-boards 600
+uv pip install datasets          # into the activated venv
+python src/fetch_boards.py --out boards --max-boards 600
 
 # 2. Rasterize with the exact code the router uses
 cd ../ferrite
@@ -45,7 +52,7 @@ cargo run --release -- export-dataset --in-dir ../sinter/boards --out-dir ../sin
 
 # 3. Train and export
 cd ../sinter
-.venv/bin/python src/train_congestion.py \
+python src/train_congestion.py \
     --data data --out checkpoints/congestion_v1.onnx \
     --epochs 40 --batch-size 16 --lr 1e-3 \
     --plot-out checkpoints/diagnostics.png
@@ -59,9 +66,8 @@ Only training needs the GPU. Sync data and code, train, copy the model back:
 rsync -avz sinter/data/ sinter/src/ sinter/pyproject.toml \
       user@gpu-server:~/ferrite-sinter/
 
-ssh user@gpu-server "cd ~/ferrite-sinter && uv venv --python 3.14 .venv \
-  && uv pip install --python .venv/bin/python -e . \
-  && .venv/bin/python src/train_congestion.py --data data \
+ssh user@gpu-server "cd ~/ferrite-sinter && uv sync \
+  && python src/train_congestion.py --data data \
        --out checkpoints/congestion_v1.onnx --epochs 40 --batch-size 16 --lr 1e-3 \
        --plot-out checkpoints/diagnostics.png"
 
