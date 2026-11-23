@@ -297,6 +297,9 @@ pub fn route(
         }
 
         for path in routed_paths {
+            // Later nets must see copper routed in this run, not just the board
+            // as it looked before routing started. Without this, nets short.
+            grid.paint_path(&mut blocked, &path, (TRACK_MM + CLEARANCE_MM) / 2.0);
             let (segs, vias, length) = path_to_copper(&path, net_id, &layers, grid.origin);
             board.segments.extend(segs);
             report.vias += vias.len();
@@ -574,6 +577,30 @@ impl Grid {
         self.for_each_segment_cell(start, end, inflate, |x, y| {
             blocked.remove(&(x, y, layer));
         });
+    }
+
+    /// Paint a routed path and its clearance into a running obstacle set.
+    fn paint_path(&self, blocked: &mut HashSet<(i32, i32, u8)>, path: &Path, inflate: f64) {
+        let radius = (inflate / GRID_MM).ceil() as i32;
+        let all_layers: Vec<u8> = (0..4u8).collect();
+        for (i, &(x, y, layer)) in path.points.iter().enumerate() {
+            let via = (i > 0 && path.points[i - 1].2 != layer)
+                || (i + 1 < path.points.len() && path.points[i + 1].2 != layer);
+            let layers: &[u8] = if via {
+                &all_layers
+            } else {
+                std::slice::from_ref(&layer)
+            };
+            for dy in -radius..=radius {
+                for dx in -radius..=radius {
+                    if self.inside((x + dx, y + dy)) {
+                        for l in layers {
+                            blocked.insert((x + dx, y + dy, *l));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fn paint_point(&self, blocked: &mut HashSet<(i32, i32, u8)>, cell: (i32, i32, u8)) {

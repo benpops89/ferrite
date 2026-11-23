@@ -187,6 +187,51 @@ fn plus_5v_is_fanned_out_on_four_layers() {
     assert_eq!(report.routed, 1);
 }
 
+fn sampled_cells(segs: impl Iterator<Item = Segment>) -> std::collections::HashSet<(i64, i64, String)> {
+    let mut set = std::collections::HashSet::new();
+    for s in segs {
+        let steps = (((s.end.0 - s.start.0).abs()).max((s.end.1 - s.start.1).abs()) / 0.02).ceil() as i32;
+        for i in 0..=steps.max(1) {
+            let t = i as f64 / steps.max(1) as f64;
+            let x = s.start.0 + (s.end.0 - s.start.0) * t;
+            let y = s.start.1 + (s.end.1 - s.start.1) * t;
+            set.insert(((x * 100.0).round() as i64, (y * 100.0).round() as i64, s.layer.clone()));
+        }
+    }
+    set
+}
+
+#[test]
+fn crossing_nets_do_not_short() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "XNET".into() });
+    b.footprints.push(Footprint {
+        reference: "J3".into(), at: (20.0, 4.0), rot: 0.0,
+        pads: vec![pad("1", 2, (20.0, 4.0))], courtyard: None,
+    });
+    b.footprints.push(Footprint {
+        reference: "J4".into(), at: (20.0, 26.0), rot: 0.0,
+        pads: vec![pad("1", 2, (20.0, 26.0))], courtyard: None,
+    });
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 2, "{report:?}");
+    let sig = sampled_cells(b.segments.iter().filter(|s| s.net_id == 1).cloned());
+    let xnet = sampled_cells(b.segments.iter().filter(|s| s.net_id == 2).cloned());
+    // Sampling can land either side of the crossing, so allow 0.05 mm slack.
+    let mut shared = Vec::new();
+    'outer: for (x, y, layer) in &sig {
+        for dx in -5..=5 {
+            for dy in -5..=5 {
+                if xnet.contains(&(x + dx, y + dy, layer.clone())) {
+                    shared.push((*x, *y));
+                    break 'outer;
+                }
+            }
+        }
+    }
+    assert!(shared.is_empty(), "nets share copper near {:?}", shared);
+}
+
 #[test]
 fn routes_a_two_pin_net() {
     let mut b = two_pin_board();
