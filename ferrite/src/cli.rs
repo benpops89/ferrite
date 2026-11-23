@@ -84,6 +84,9 @@ pub enum Command {
         timeout_ms: u64,
         #[arg(long, default_value_t = 30_000)]
         route_budget_ms: u64,
+        /// Run kicad-cli DRC on every routed board.
+        #[arg(long)]
+        gate: bool,
     },
 
     /// Run kicad-cli DRC and report pass/fail

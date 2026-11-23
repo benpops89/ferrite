@@ -67,6 +67,7 @@ fn dispatch(args: Cli) -> Result<()> {
             no_ml,
             timeout_ms,
             route_budget_ms,
+            gate,
         } => cmd_route_suite(
             &manifest,
             baseline.as_deref(),
@@ -75,6 +76,7 @@ fn dispatch(args: Cli) -> Result<()> {
             no_ml,
             timeout_ms,
             route_budget_ms,
+            gate,
             args.json,
         ),
         Command::Gate { r#in } => cmd_gate(&r#in, args.json),
@@ -365,6 +367,7 @@ fn cmd_route_suite(
     no_ml: bool,
     timeout_ms: u64,
     retry_budget_ms: u64,
+    gate: bool,
     json: bool,
 ) -> Result<()> {
     let commit = std::process::Command::new("git")
@@ -386,6 +389,7 @@ fn cmd_route_suite(
         retry_budget_ms,
         commit,
         command,
+        gate,
     };
     let report = suite::run(manifest, &opts)?;
     let text = serde_json::to_string_pretty(&report)?;
@@ -423,6 +427,32 @@ fn cmd_route_suite(
             report.summary.unrouted_nets,
             report.summary.runtime_p90_ms
         );
+    }
+
+    if gate {
+        let mut failed = false;
+        for board in &report.boards {
+            let Some(drc) = &board.drc else { continue };
+            let line = format!(
+                "{}: DRC {} unconnected, {} errors, {} shorts, {} clearance",
+                board.name,
+                drc.unconnected_items,
+                drc.drc_errors,
+                drc.shorting_items,
+                drc.clearance_violations
+            );
+            if drc.is_clean() {
+                if !json {
+                    println!("{line}");
+                }
+            } else {
+                failed = true;
+                eprintln!("{line}");
+            }
+        }
+        if failed {
+            std::process::exit(1);
+        }
     }
     Ok(())
 }

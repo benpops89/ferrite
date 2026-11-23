@@ -39,6 +39,7 @@ fn opts() -> SuiteOptions {
         retry_budget_ms: 0,
         commit: "test".into(),
         command: "test".into(),
+        gate: false,
     }
 }
 
@@ -57,6 +58,7 @@ fn board(name: &str, fully_routed: bool) -> BoardResult {
         passes: 1,
         rips: 0,
         attempts: vec![],
+        drc: None,
     }
 }
 
@@ -97,6 +99,7 @@ fn zero_net_board_counts_as_fully_routed() {
         passes: 1,
         rips: 0,
         attempts: vec![],
+        drc: None,
     };
     let s = summarise(&[b]);
     assert_eq!(s.boards, 1);
@@ -149,4 +152,21 @@ fn compare_flags_regressions_and_runtime() {
     let renamed = report("full.json", vec![board("board_a", true)], 1000);
     let violations = compare(&renamed, &base);
     assert!(violations.iter().any(|v| v.contains("manifest")), "{violations:?}");
+}
+
+#[test]
+fn gate_flag_records_drc_counts_when_kicad_present() {
+    if ferrite::gate::find_kicad_cli().is_err() {
+        eprintln!("skipping: no kicad-cli");
+        return;
+    }
+    let dir = tempdir("gate");
+    let m = write_manifest(&dir, &fixtures(), &["led.kicad_pcb"]);
+    let mut o = opts();
+    o.gate = true;
+    let r = run(&m, &o).unwrap();
+    let drc = r.boards[0].drc.as_ref().expect("drc missing when gate on");
+    assert_eq!(drc.shorting_items, 0);
+    assert_eq!(drc.clearance_violations, 0);
+    assert!(drc.unconnected_items > 0, "fixture has a dangling net");
 }

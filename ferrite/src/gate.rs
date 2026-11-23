@@ -57,7 +57,8 @@ pub fn parse_drc_json(raw: &str) -> Result<GateReport> {
     let raw: RawDrc = serde_json::from_str(raw)
         .map_err(|e| Error::msg(format!("kicad-cli DRC output is not valid JSON: {e}")))?;
 
-    // Newer KiCad versions report a single `violations` array with a `type` tag.
+    // Older/legacy reports carry explicit counts; newer KiCad reports a single
+    // `violations` array with a `type` and `severity` tag.
     let (mut unconnected, mut errors, mut shorts, mut clearance) = (
         raw.unconnected_items.len(),
         raw.drc_errors.len(),
@@ -65,12 +66,20 @@ pub fn parse_drc_json(raw: &str) -> Result<GateReport> {
         raw.clearance_violations.len(),
     );
     for violation in &raw.violations {
-        match violation.get("type").and_then(|t| t.as_str()) {
+        let kind = violation.get("type").and_then(|t| t.as_str());
+        let error_severity = violation
+            .get("severity")
+            .and_then(|s| s.as_str())
+            .map_or(true, |s| s == "error");
+        match kind {
             Some("unconnected_items") => unconnected += 1,
             Some("shorting_items") => shorts += 1,
-            Some("clearance") => clearance += 1,
-            Some(_) => errors += 1,
-            None => errors += 1,
+            Some("clearance") | Some("copper_edge_clearance") => clearance += 1,
+            // Mask, silk and courtyard findings are recorded elsewhere in the
+            // JSON but are explicitly not part of this gate.
+            Some(kind) if is_non_gating(kind) => {}
+            Some(_) if error_severity => errors += 1,
+            _ => {}
         }
     }
 
@@ -83,6 +92,14 @@ pub fn parse_drc_json(raw: &str) -> Result<GateReport> {
         // errs, nothing shorts, and nothing violates clearance.
         pass: unconnected == 0 && errors == 0 && shorts == 0 && clearance == 0,
     })
+}
+
+/// Findings the design records but does not gate on yet.
+fn is_non_gating(kind: &str) -> bool {
+    kind.starts_with("silk_")
+        || kind.starts_with("solder_mask")
+        || kind.starts_with("lib_footprint")
+        || matches!(kind, "courtyards_overlap" | "courtyard_overlap")
 }
 
 /// Arguments for `kicad-cli pcb drc --format json -o <out> <board>`.

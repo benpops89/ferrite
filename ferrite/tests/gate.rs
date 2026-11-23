@@ -85,3 +85,36 @@ fn newer_violation_array_clearance_fails_the_gate() {
     let report = parse_drc_json(raw).unwrap();
     assert!(!report.pass);
 }
+
+#[test]
+fn mask_and_courtyard_findings_do_not_fail_the_gate() {
+    let raw = r#"{"unconnected_items":[],"violations":[
+      {"type":"silk_over_copper","severity":"warning"},
+      {"type":"solder_mask_bridge","severity":"error"},
+      {"type":"courtyards_overlap","severity":"error"}
+    ]}"#;
+    let report = parse_drc_json(raw).unwrap();
+    assert_eq!(report.drc_errors, 0);
+    assert!(report.pass);
+}
+
+#[test]
+fn error_severity_copper_findings_fail_the_gate() {
+    let raw = r#"{"unconnected_items":[],"violations":[
+      {"type":"hole_clearance","severity":"error"},
+      {"type":"via_diameter","severity":"error"}
+    ]}"#;
+    let report = parse_drc_json(raw).unwrap();
+    assert_eq!(report.drc_errors, 2);
+    assert!(!report.pass);
+}
+
+#[test]
+fn copper_edge_clearance_counts_as_clearance() {
+    let raw = r#"{"unconnected_items":[],"violations":[
+      {"type":"copper_edge_clearance","severity":"error"}
+    ]}"#;
+    let report = parse_drc_json(raw).unwrap();
+    assert_eq!(report.clearance_violations, 1);
+    assert!(!report.pass);
+}

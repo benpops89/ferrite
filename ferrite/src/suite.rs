@@ -8,8 +8,9 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::gate;
 use crate::ml;
-use crate::pcb::{model, sexp};
+use crate::pcb::{model, sexp, write};
 use crate::router::{self, Layers, NetAttempt, RouteOptions};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,6 +36,8 @@ pub struct SuiteOptions {
     pub retry_budget_ms: u64,
     pub commit: String,
     pub command: String,
+    /// Run `kicad-cli pcb drc` on each routed board.
+    pub gate: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,6 +52,23 @@ pub struct Header {
     pub track_mm: f64,
     pub clearance_mm: f64,
     pub command: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BoardDrc {
+    pub unconnected_items: usize,
+    pub drc_errors: usize,
+    pub shorting_items: usize,
+    pub clearance_violations: usize,
+}
+
+impl BoardDrc {
+    pub fn is_clean(&self) -> bool {
+        self.unconnected_items == 0
+            && self.drc_errors == 0
+            && self.shorting_items == 0
+            && self.clearance_violations == 0
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,6 +86,9 @@ pub struct BoardResult {
     pub passes: usize,
     pub rips: usize,
     pub attempts: Vec<NetAttempt>,
+    /// KiCad's DRC summary, present only when the suite ran with `--gate`.
+    #[serde(default)]
+    pub drc: Option<BoardDrc>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -154,7 +177,7 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
                 path.display()
             ))
         })?;
-        let forms = sexp::parse(&text)
+        let mut forms = sexp::parse(&text)
             .map_err(|e| Error::msg(format!("cannot parse {}: {e}", path.display())))?;
         let mut board = model::parse_board(&forms)
             .map_err(|e| Error::msg(format!("cannot parse {}: {e}", path.display())))?;
@@ -166,6 +189,8 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
             retry_budget_ms: opts.retry_budget_ms,
             ..Default::default()
         };
+        let existing_segments = board.segments.len();
+        let existing_vias = board.vias.len();
         let started = Instant::now();
         let report = router::route(
             &mut board,
@@ -173,6 +198,32 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
             model.as_ref().map(|m| m as &dyn ml::DensityModel),
         )?;
         let runtime_ms = started.elapsed().as_millis() as u64;
+
+        let drc = if opts.gate {
+            for seg in board.segments.iter().skip(existing_segments) {
+                write::append_segment(&mut forms, seg)?;
+            }
+            for via in board.vias.iter().skip(existing_vias) {
+                write::append_via(&mut forms, via)?;
+            }
+            let safe_name = entry.name.replace(['/', '\\'], "_");
+            let tmp = std::env::temp_dir().join(format!(
+                "ferrite-gate-{}-{safe_name}.kicad_pcb",
+                std::process::id()
+            ));
+            std::fs::write(&tmp, sexp::to_string(&forms))?;
+            let gate_report = gate::run_drc(&tmp);
+            let _ = std::fs::remove_file(&tmp);
+            let gate_report = gate_report?;
+            Some(BoardDrc {
+                unconnected_items: gate_report.unconnected_items,
+                drc_errors: gate_report.drc_errors,
+                shorting_items: gate_report.shorting_items,
+                clearance_violations: gate_report.clearance_violations,
+            })
+        } else {
+            None
+        };
 
         boards.push(BoardResult {
             name: entry.name.clone(),
@@ -188,6 +239,7 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
             passes: report.passes,
             rips: report.rips,
             attempts: report.attempts,
+            drc,
         });
     }
 
