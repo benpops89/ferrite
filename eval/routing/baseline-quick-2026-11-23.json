@@ -1,15 +1,15 @@
 {
   "header": {
-    "commit": "fff6614",
+    "commit": "0ce6fb5",
     "version": "0.1.0",
     "manifest": "quick.json",
-    "manifest_path": "../eval/routing/quick.json",
+    "manifest_path": "eval/routing/quick.json",
     "timeout_ms": 120000,
     "retry_budget_ms": 30000,
     "grid_mm": 0.1,
     "track_mm": 0.2,
     "clearance_mm": 0.2,
-    "command": "/home/ben/github/ferrite/target/release/ferrite route-suite --manifest ../eval/routing/quick.json --out ../eval/routing/baseline-quick-2026-11-23.json --no-ml --gate --json"
+    "command": "./target/release/ferrite route-suite --manifest eval/routing/quick.json --out /tmp/quick-after.json --no-ml --gate"
   },
   "boards": [
     {
@@ -21,7 +21,7 @@
       "wirelength_mm": 11.463961030678933,
       "vias": 0,
       "plane_vias": 0,
-      "runtime_ms": 6,
+      "runtime_ms": 4,
       "timed_out": false,
       "passes": 1,
       "rips": 0,
@@ -59,7 +59,7 @@
       "wirelength_mm": 45.974011537017816,
       "vias": 0,
       "plane_vias": 0,
-      "runtime_ms": 44,
+      "runtime_ms": 38,
       "timed_out": false,
       "passes": 1,
       "rips": 0,
@@ -89,7 +89,7 @@
       "wirelength_mm": 421.39486271093926,
       "vias": 5,
       "plane_vias": 0,
-      "runtime_ms": 543,
+      "runtime_ms": 498,
       "timed_out": false,
       "passes": 1,
       "rips": 0,
@@ -127,7 +127,7 @@
       "wirelength_mm": 91.57960312803934,
       "vias": 2,
       "plane_vias": 0,
-      "runtime_ms": 132,
+      "runtime_ms": 144,
       "timed_out": false,
       "passes": 1,
       "rips": 0,
@@ -178,10 +178,10 @@
       "fully_routed": true,
       "routed": 19,
       "unrouted_nets": [],
-      "wirelength_mm": 482.1929291125633,
-      "vias": 35,
+      "wirelength_mm": 482.4757718250379,
+      "vias": 36,
       "plane_vias": 0,
-      "runtime_ms": 1811,
+      "runtime_ms": 1629,
       "timed_out": false,
       "passes": 1,
       "rips": 0,
@@ -341,9 +341,9 @@
       ],
       "drc": {
         "unconnected_items": 0,
-        "drc_errors": 20,
+        "drc_errors": 21,
         "shorting_items": 0,
-        "clearance_violations": 101
+        "clearance_violations": 103
       }
     },
     {
@@ -352,20 +352,20 @@
       "fully_routed": true,
       "routed": 36,
       "unrouted_nets": [],
-      "wirelength_mm": 703.6199635960718,
-      "vias": 88,
+      "wirelength_mm": 705.945446995666,
+      "vias": 7,
       "plane_vias": 0,
-      "runtime_ms": 3656,
+      "runtime_ms": 2268,
       "timed_out": false,
-      "passes": 2,
-      "rips": 1,
+      "passes": 1,
+      "rips": 0,
       "attempts": [
         {
           "net": "GND",
           "order": 0,
           "routed": true,
           "failure": null,
-          "expanded": 245933,
+          "expanded": 132230,
           "closest_h": 0.0
         },
         {
@@ -381,7 +381,7 @@
           "order": 2,
           "routed": true,
           "failure": null,
-          "expanded": 27090,
+          "expanded": 814,
           "closest_h": 0.0
         },
         {
@@ -389,7 +389,7 @@
           "order": 3,
           "routed": true,
           "failure": null,
-          "expanded": 92798,
+          "expanded": 124031,
           "closest_h": 0.0
         },
         {
@@ -397,7 +397,7 @@
           "order": 4,
           "routed": true,
           "failure": null,
-          "expanded": 6208,
+          "expanded": 2094,
           "closest_h": 0.0
         },
         {
@@ -405,7 +405,7 @@
           "order": 5,
           "routed": true,
           "failure": null,
-          "expanded": 66715,
+          "expanded": 3142,
           "closest_h": 0.0
         },
         {
@@ -413,7 +413,7 @@
           "order": 6,
           "routed": true,
           "failure": null,
-          "expanded": 99823,
+          "expanded": 106739,
           "closest_h": 0.0
         },
         {
@@ -421,7 +421,7 @@
           "order": 7,
           "routed": true,
           "failure": null,
-          "expanded": 8030,
+          "expanded": 2208,
           "closest_h": 0.0
         },
         {
@@ -429,7 +429,7 @@
           "order": 8,
           "routed": true,
           "failure": null,
-          "expanded": 16532,
+          "expanded": 11297,
           "closest_h": 0.0
         },
         {
@@ -437,7 +437,7 @@
           "order": 9,
           "routed": true,
           "failure": null,
-          "expanded": 57875,
+          "expanded": 51817,
           "closest_h": 0.0
         },
         {
@@ -445,7 +445,7 @@
           "order": 10,
           "routed": true,
           "failure": null,
-          "expanded": 89034,
+          "expanded": 3552,
           "closest_h": 0.0
         },
         {
@@ -453,7 +453,7 @@
           "order": 11,
           "routed": true,
           "failure": null,
-          "expanded": 4244,
+          "expanded": 2323,
           "closest_h": 0.0
         },
         {
@@ -461,7 +461,7 @@
           "order": 12,
           "routed": true,
           "failure": null,
-          "expanded": 49703,
+          "expanded": 4656,
           "closest_h": 0.0
         },
         {
@@ -469,7 +469,7 @@
           "order": 13,
           "routed": true,
           "failure": null,
-          "expanded": 465,
+          "expanded": 5784,
           "closest_h": 0.0
         },
         {
@@ -477,7 +477,7 @@
           "order": 14,
           "routed": true,
           "failure": null,
-          "expanded": 74027,
+          "expanded": 2881,
           "closest_h": 0.0
         },
         {
@@ -485,7 +485,7 @@
           "order": 15,
           "routed": true,
           "failure": null,
-          "expanded": 921,
+          "expanded": 637,
           "closest_h": 0.0
         },
         {
@@ -493,7 +493,7 @@
           "order": 16,
           "routed": true,
           "failure": null,
-          "expanded": 8723,
+          "expanded": 2407,
           "closest_h": 0.0
         },
         {
@@ -501,7 +501,7 @@
           "order": 17,
           "routed": true,
           "failure": null,
-          "expanded": 27993,
+          "expanded": 10581,
           "closest_h": 0.0
         },
         {
@@ -509,7 +509,7 @@
           "order": 18,
           "routed": true,
           "failure": null,
-          "expanded": 136576,
+          "expanded": 76792,
           "closest_h": 0.0
         },
         {
@@ -517,7 +517,7 @@
           "order": 19,
           "routed": true,
           "failure": null,
-          "expanded": 4966,
+          "expanded": 5130,
           "closest_h": 0.0
         },
         {
@@ -525,7 +525,7 @@
           "order": 20,
           "routed": true,
           "failure": null,
-          "expanded": 14401,
+          "expanded": 462,
           "closest_h": 0.0
         },
         {
@@ -533,7 +533,7 @@
           "order": 21,
           "routed": true,
           "failure": null,
-          "expanded": 13332,
+          "expanded": 4279,
           "closest_h": 0.0
         },
         {
@@ -541,7 +541,7 @@
           "order": 22,
           "routed": true,
           "failure": null,
-          "expanded": 45540,
+          "expanded": 135,
           "closest_h": 0.0
         },
         {
@@ -549,7 +549,7 @@
           "order": 23,
           "routed": true,
           "failure": null,
-          "expanded": 9248,
+          "expanded": 5265,
           "closest_h": 0.0
         },
         {
@@ -573,7 +573,7 @@
           "order": 26,
           "routed": true,
           "failure": null,
-          "expanded": 3302,
+          "expanded": 21,
           "closest_h": 0.0
         },
         {
@@ -651,34 +651,31 @@
       ],
       "drc": {
         "unconnected_items": 0,
-        "drc_errors": 27,
-        "shorting_items": 2,
-        "clearance_violations": 129
+        "drc_errors": 11,
+        "shorting_items": 5,
+        "clearance_violations": 76
       }
     },
     {
       "name": "board_024_000",
       "class": "typical",
-      "fully_routed": false,
-      "routed": 25,
-      "unrouted_nets": [
-        "Row3",
-        "Net-(D12-A)"
-      ],
-      "wirelength_mm": 788.0642061285344,
-      "vias": 89,
+      "fully_routed": true,
+      "routed": 27,
+      "unrouted_nets": [],
+      "wirelength_mm": 851.6688742479568,
+      "vias": 34,
       "plane_vias": 0,
-      "runtime_ms": 5066,
+      "runtime_ms": 4627,
       "timed_out": false,
-      "passes": 2,
-      "rips": 2,
+      "passes": 1,
+      "rips": 0,
       "attempts": [
         {
           "net": "Col0",
           "order": 0,
           "routed": true,
           "failure": null,
-          "expanded": 584707,
+          "expanded": 185543,
           "closest_h": 0.0
         },
         {
@@ -686,7 +683,7 @@
           "order": 1,
           "routed": true,
           "failure": null,
-          "expanded": 87134,
+          "expanded": 1390,
           "closest_h": 0.0
         },
         {
@@ -694,7 +691,7 @@
           "order": 2,
           "routed": true,
           "failure": null,
-          "expanded": 217066,
+          "expanded": 63432,
           "closest_h": 0.0
         },
         {
@@ -702,7 +699,7 @@
           "order": 3,
           "routed": true,
           "failure": null,
-          "expanded": 225145,
+          "expanded": 214128,
           "closest_h": 0.0
         },
         {
@@ -710,23 +707,23 @@
           "order": 4,
           "routed": true,
           "failure": null,
-          "expanded": 129716,
+          "expanded": 978217,
           "closest_h": 0.0
         },
         {
           "net": "Row3",
           "order": 5,
-          "routed": false,
-          "failure": "start-blocked",
-          "expanded": 37258,
-          "closest_h": 80.2842712474619
+          "routed": true,
+          "failure": null,
+          "expanded": 95154,
+          "closest_h": 0.0
         },
         {
           "net": "Col3",
           "order": 6,
           "routed": true,
           "failure": null,
-          "expanded": 930,
+          "expanded": 64639,
           "closest_h": 0.0
         },
         {
@@ -734,7 +731,7 @@
           "order": 7,
           "routed": true,
           "failure": null,
-          "expanded": 121900,
+          "expanded": 143729,
           "closest_h": 0.0
         },
         {
@@ -742,7 +739,7 @@
           "order": 8,
           "routed": true,
           "failure": null,
-          "expanded": 242407,
+          "expanded": 143849,
           "closest_h": 0.0
         },
         {
@@ -772,10 +769,10 @@
         {
           "net": "Net-(D12-A)",
           "order": 12,
-          "routed": false,
-          "failure": "start-blocked",
-          "expanded": 1,
-          "closest_h": 43.62741699796952
+          "routed": true,
+          "failure": null,
+          "expanded": 217,
+          "closest_h": 0.0
         },
         {
           "net": "Net-(D13-A)",
@@ -814,7 +811,7 @@
           "order": 17,
           "routed": true,
           "failure": null,
-          "expanded": 143,
+          "expanded": 1248,
           "closest_h": 0.0
         },
         {
@@ -870,7 +867,7 @@
           "order": 24,
           "routed": true,
           "failure": null,
-          "expanded": 9751,
+          "expanded": 284,
           "closest_h": 0.0
         },
         {
@@ -886,13 +883,13 @@
           "order": 26,
           "routed": true,
           "failure": null,
-          "expanded": 144,
+          "expanded": 27776,
           "closest_h": 0.0
         }
       ],
       "drc": {
         "unconnected_items": 0,
-        "drc_errors": 23,
+        "drc_errors": 26,
         "shorting_items": 0,
         "clearance_violations": 0
       }
@@ -918,7 +915,7 @@
       "wirelength_mm": 316.66917010723955,
       "vias": 20,
       "plane_vias": 0,
-      "runtime_ms": 50593,
+      "runtime_ms": 52769,
       "timed_out": false,
       "passes": 2,
       "rips": 1,
@@ -1177,10 +1174,10 @@
         "Net-(R31-Pad2)",
         "Net-(R32-Pad2)"
       ],
-      "wirelength_mm": 2845.951707584004,
-      "vias": 156,
+      "wirelength_mm": 2846.551707584004,
+      "vias": 158,
       "plane_vias": 0,
-      "runtime_ms": 137197,
+      "runtime_ms": 145388,
       "timed_out": true,
       "passes": 1,
       "rips": 0,
@@ -1238,7 +1235,7 @@
           "order": 6,
           "routed": true,
           "failure": null,
-          "expanded": 153005,
+          "expanded": 152986,
           "closest_h": 0.0
         },
         {
@@ -1422,7 +1419,7 @@
           "order": 29,
           "routed": true,
           "failure": null,
-          "expanded": 1443091,
+          "expanded": 1445900,
           "closest_h": 0.0
         },
         {
@@ -1558,7 +1555,7 @@
           "order": 46,
           "routed": true,
           "failure": null,
-          "expanded": 1921631,
+          "expanded": 1922325,
           "closest_h": 0.0
         },
         {
@@ -1598,7 +1595,7 @@
           "order": 51,
           "routed": true,
           "failure": null,
-          "expanded": 113513,
+          "expanded": 113487,
           "closest_h": 0.0
         },
         {
@@ -1723,7 +1720,7 @@
         }
       ],
       "drc": {
-        "unconnected_items": 87,
+        "unconnected_items": 86,
         "drc_errors": 71,
         "shorting_items": 15,
         "clearance_violations": 39
@@ -1745,7 +1742,7 @@
       "wirelength_mm": 552.3768213326393,
       "vias": 32,
       "plane_vias": 0,
-      "runtime_ms": 4125,
+      "runtime_ms": 5448,
       "timed_out": false,
       "passes": 2,
       "rips": 1,
@@ -2058,10 +2055,10 @@
         "SWCLK",
         "SWDIO"
       ],
-      "wirelength_mm": 210.27686860699234,
-      "vias": 22,
+      "wirelength_mm": 214.14966081312818,
+      "vias": 19,
       "plane_vias": 0,
-      "runtime_ms": 1758,
+      "runtime_ms": 1780,
       "timed_out": false,
       "passes": 2,
       "rips": 1,
@@ -2119,7 +2116,7 @@
           "order": 6,
           "routed": true,
           "failure": null,
-          "expanded": 73126,
+          "expanded": 78609,
           "closest_h": 0.0
         },
         {
@@ -2143,7 +2140,7 @@
           "order": 9,
           "routed": true,
           "failure": null,
-          "expanded": 19114,
+          "expanded": 14575,
           "closest_h": 0.0
         },
         {
@@ -2199,7 +2196,7 @@
           "order": 16,
           "routed": true,
           "failure": null,
-          "expanded": 40,
+          "expanded": 65,
           "closest_h": 0.0
         },
         {
@@ -2231,7 +2228,7 @@
           "order": 20,
           "routed": true,
           "failure": null,
-          "expanded": 3950,
+          "expanded": 3948,
           "closest_h": 0.0
         },
         {
@@ -2247,7 +2244,7 @@
           "order": 22,
           "routed": true,
           "failure": null,
-          "expanded": 128,
+          "expanded": 118,
           "closest_h": 0.0
         },
         {
@@ -2285,9 +2282,9 @@
       ],
       "drc": {
         "unconnected_items": 0,
-        "drc_errors": 265,
+        "drc_errors": 261,
         "shorting_items": 0,
-        "clearance_violations": 224
+        "clearance_violations": 226
       }
     },
     {
@@ -2302,10 +2299,10 @@
         "/MEMCARD_MOSI",
         "Net-(U2-XOUT)"
       ],
-      "wirelength_mm": 415.2872508663638,
-      "vias": 14,
+      "wirelength_mm": 419.65968515370923,
+      "vias": 16,
       "plane_vias": 0,
-      "runtime_ms": 10531,
+      "runtime_ms": 11079,
       "timed_out": false,
       "passes": 2,
       "rips": 2,
@@ -2427,7 +2424,7 @@
           "order": 14,
           "routed": true,
           "failure": null,
-          "expanded": 178777,
+          "expanded": 169730,
           "closest_h": 0.0
         },
         {
@@ -2435,7 +2432,7 @@
           "order": 15,
           "routed": true,
           "failure": null,
-          "expanded": 2333,
+          "expanded": 2262,
           "closest_h": 0.0
         },
         {
@@ -2483,7 +2480,7 @@
           "order": 21,
           "routed": true,
           "failure": null,
-          "expanded": 16043,
+          "expanded": 15752,
           "closest_h": 0.0
         },
         {
@@ -2523,7 +2520,7 @@
           "order": 26,
           "routed": true,
           "failure": null,
-          "expanded": 5205,
+          "expanded": 5071,
           "closest_h": 0.0
         },
         {
@@ -2539,7 +2536,7 @@
           "order": 28,
           "routed": true,
           "failure": null,
-          "expanded": 363574,
+          "expanded": 363601,
           "closest_h": 0.0
         },
         {
@@ -2577,22 +2574,22 @@
       ],
       "drc": {
         "unconnected_items": 0,
-        "drc_errors": 219,
+        "drc_errors": 223,
         "shorting_items": 0,
-        "clearance_violations": 29
+        "clearance_violations": 34
       }
     }
   ],
   "summary": {
     "boards": 12,
-    "fully_routed": 6,
-    "partial": 6,
+    "fully_routed": 7,
+    "partial": 5,
     "timed_out": 1,
-    "unrouted_nets": 44,
-    "wirelength_mm": 6884.851355741084,
-    "runtime_median_ms": 1811,
-    "runtime_p90_ms": 50593,
-    "runtime_max_ms": 137197,
+    "unrouted_nets": 42,
+    "wirelength_mm": 6959.909576466056,
+    "runtime_median_ms": 1780,
+    "runtime_p90_ms": 52769,
+    "runtime_max_ms": 145388,
     "by_class": {
       "known-partial": {
         "boards": 4,
@@ -2606,8 +2603,8 @@
       },
       "typical": {
         "boards": 4,
-        "fully_routed": 2,
-        "unrouted_nets": 13
+        "fully_routed": 3,
+        "unrouted_nets": 11
       }
     }
   }

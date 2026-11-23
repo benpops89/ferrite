@@ -723,19 +723,76 @@ fn commit_paths(
 
         // The path may arrive on a different layer than the pad or fanout stub.
         // Add the missing via so the connection is real copper, not a ratsnest.
+        // The exact arrival cell can be too tight for a 0.5 mm via (the end of a
+        // fine-pitch escape stub, for example), so step to a legal neighbour and
+        // bridge back to it on both layers.
         if let Some(first) = first {
             if first.2 != start_layer {
                 let at = grid.to_mm((first.0, first.1));
-                if endpoint_via_fits(board, net_id, at, fine) {
-                    push_unique_via(&mut vias, at, net_id);
+                if let Some(site) = endpoint_via_site(
+                    board,
+                    grid,
+                    layers,
+                    net_id,
+                    at,
+                    first.2,
+                    start_layer,
+                    fine,
+                ) {
+                    push_unique_via(&mut vias, site, net_id);
+                    stub(
+                        &mut segs,
+                        at,
+                        site,
+                        layers[first.2 as usize],
+                        net_id,
+                        width,
+                        &mut length,
+                    );
+                    stub(
+                        &mut segs,
+                        at,
+                        site,
+                        layers[start_layer as usize],
+                        net_id,
+                        width,
+                        &mut length,
+                    );
                 }
             }
         }
         if let Some(last) = last {
             if last.2 != goal_layer {
                 let at = grid.to_mm((last.0, last.1));
-                if endpoint_via_fits(board, net_id, at, fine) {
-                    push_unique_via(&mut vias, at, net_id);
+                if let Some(site) = endpoint_via_site(
+                    board,
+                    grid,
+                    layers,
+                    net_id,
+                    at,
+                    last.2,
+                    goal_layer,
+                    fine,
+                ) {
+                    push_unique_via(&mut vias, site, net_id);
+                    stub(
+                        &mut segs,
+                        at,
+                        site,
+                        layers[last.2 as usize],
+                        net_id,
+                        width,
+                        &mut length,
+                    );
+                    stub(
+                        &mut segs,
+                        at,
+                        site,
+                        layers[goal_layer as usize],
+                        net_id,
+                        width,
+                        &mut length,
+                    );
                 }
             }
         }
@@ -811,6 +868,116 @@ fn endpoint_via_fits(
     true
 }
 
+/// A legal site for the via that joins a path's arrival layer to the pad's
+/// layer near a routing endpoint.
+///
+/// `at` is the grid cell where the path surfaced. The exact cell can be too
+/// tight for a 0.5 mm via: at the end of a fine-pitch escape stub the next
+/// pad's keep-out reaches into it. Search the routing grid outward for the
+/// nearest cell that hosts the via and short tracks back to `at` on both the
+/// arrival and target layers.
+#[allow(clippy::too_many_arguments)]
+fn endpoint_via_site(
+    board: &Board,
+    grid: &Grid,
+    layers: &[&str],
+    net_id: i32,
+    at: (f64, f64),
+    arrival_layer: u8,
+    target_layer: u8,
+    fine: &HashSet<i32>,
+) -> Option<(f64, f64)> {
+    const MAX_RADIUS: i32 = 30;
+    let base = grid.to_cell(at);
+    for radius in 0..=MAX_RADIUS {
+        let mut ring: Vec<(i64, i32, i32, (i32, i32))> = Vec::new();
+        for dy in -radius..=radius {
+            for dx in -radius..=radius {
+                if radius > 0 && dx.abs() != radius && dy.abs() != radius {
+                    continue;
+                }
+                let cell = (base.0 + dx, base.1 + dy);
+                if !grid.inside(cell) {
+                    continue;
+                }
+                ring.push(((dx * dx + dy * dy) as i64, dx, dy, cell));
+            }
+        }
+        ring.sort();
+        for (_, _, _, cell) in ring {
+            let site = grid.to_mm(cell);
+            if !endpoint_via_fits(board, net_id, site, fine) {
+                continue;
+            }
+            if !track_on_layer_is_clear(board, net_id, at, site, layers, arrival_layer, fine) {
+                continue;
+            }
+            if arrival_layer != target_layer
+                && !track_on_layer_is_clear(board, net_id, at, site, layers, target_layer, fine)
+            {
+                continue;
+            }
+            return Some(site);
+        }
+    }
+    None
+}
+
+/// True when a track on one copper layer runs clear of every foreign pad,
+/// track and via. Unlike `stub_is_clear`, pads on other layers are ignored.
+fn track_on_layer_is_clear(
+    board: &Board,
+    net_id: i32,
+    from: (f64, f64),
+    to: (f64, f64),
+    layers: &[&str],
+    layer_index: u8,
+    fine: &HashSet<i32>,
+) -> bool {
+    // 1e-3 mm absorbs floating-point noise between exactly-parallel lanes
+    // without allowing a physically meaningful clearance loss.
+    const EPS: f64 = 1e-3;
+    let layer = layers[layer_index as usize];
+    let length = ((to.0 - from.0).powi(2) + (to.1 - from.1).powi(2)).sqrt();
+    let steps = ((length / (GRID_MM / 2.0)).ceil() as usize).clamp(8, 200);
+    for step in 0..=steps {
+        let t = step as f64 / steps as f64;
+        let p = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        for fp in &board.footprints {
+            for pad in &fp.pads {
+                if pad.net_id == net_id || !pad_layer_indices(pad, layers).contains(&layer_index) {
+                    continue;
+                }
+                if point_rect_distance(p, pad_rect(pad, fp.rot))
+                    < pad_keepout(net_id, pad.net_id, fine) - EPS
+                {
+                    return false;
+                }
+            }
+        }
+        for seg in &board.segments {
+            if seg.net_id == net_id || seg.layer != layer {
+                continue;
+            }
+            if point_segment_distance(p, seg.start, seg.end)
+                < track_keepout(net_id, seg.net_id, seg.width, fine) - EPS
+            {
+                return false;
+            }
+        }
+        for via in &board.vias {
+            if via.net_id == net_id {
+                continue;
+            }
+            let d = ((via.at.0 - p.0).powi(2) + (via.at.1 - p.1).powi(2)).sqrt();
+            if d < track_to_via_keepout(net_id, via.net_id, via.size, fine) - EPS {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn push_unique_via(vias: &mut Vec<Via>, at: (f64, f64), net_id: i32) {
     if vias
         .iter()
@@ -855,6 +1022,28 @@ fn endpoint_layer(
         }
     }
     fallback
+}
+
+/// Every copper layer a routing endpoint accepts: the layer of a same-net
+/// fanout stub there, or every layer a pad occupies. Empty means the router
+/// may arrive on any layer (the point has no pad or stub to join).
+fn endpoint_layers(board: &Board, layers: &[&str], net_id: i32, at: (f64, f64)) -> Vec<u8> {
+    let same = |p: (f64, f64)| (p.0 - at.0).abs() < 1e-6 && (p.1 - at.1).abs() < 1e-6;
+    for seg in board.segments.iter().filter(|s| s.net_id == net_id) {
+        if same(seg.start) || same(seg.end) {
+            if let Some(index) = layers.iter().position(|l| *l == seg.layer) {
+                return vec![index as u8];
+            }
+        }
+    }
+    for fp in &board.footprints {
+        for pad in fp.pads.iter().filter(|p| p.net_id == net_id) {
+            if same(pad.pos) {
+                return pad_layer_indices(pad, layers);
+            }
+        }
+    }
+    Vec::new()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -903,12 +1092,17 @@ fn route_job(
     let mut routed_paths: RoutedPaths = Vec::new();
     let mut expanded = 0usize;
     for (a, b) in tree {
+        // Start on the pad's own copper layer. Through-hole pads list every
+        // layer, so this only changes pads that exist on B.Cu alone.
+        let start_layers = endpoint_layers(board, layers, *net_id, a);
+        let start_layer = start_layers.first().copied().unwrap_or(0);
         let search = grid.astar(
             a,
             b,
             &net_blocked,
             &via_blocked,
             layers,
+            start_layer,
             heat,
             opts.alpha,
             opts.search_cap,
@@ -1385,6 +1579,7 @@ impl Grid {
         blocked: &HashSet<(i32, i32, u8)>,
         via_blocked: &HashSet<(i32, i32)>,
         layers: &[&str],
+        start_layer: u8,
         heat: Option<&[f32]>,
         alpha: f64,
         search_cap: usize,
@@ -1423,7 +1618,7 @@ impl Grid {
         let mut closest_h = f64::INFINITY;
         let mut closest_cell = start_cell;
         let mut reach_mm = 0.0f64;
-        let start_key: Key = (start_cell.0, start_cell.1, 0, 8);
+        let start_key: Key = (start_cell.0, start_cell.1, start_layer.min(layers.len() as u8 - 1), 8);
         g.insert(start_key, 0.0);
         open.push(Entry {
             f: self.heuristic(start_cell, goal_cell),
@@ -1677,8 +1872,8 @@ pub fn path_to_copper(
 #[cfg(test)]
 mod tests {
     use super::{
-        clearance_between, is_plane_net, pad_keepout, track_keepout, track_width, Grid,
-        CLEARANCE_MM, FINE_CLEARANCE_MM, FINE_TRACK_MM, TRACK_MM,
+        clearance_between, endpoint_via_fits, endpoint_via_site, is_plane_net, pad_keepout,
+        track_keepout, track_width, Grid, CLEARANCE_MM, FINE_CLEARANCE_MM, FINE_TRACK_MM, TRACK_MM,
     };
     use std::collections::HashSet;
 
@@ -1724,6 +1919,46 @@ mod tests {
         assert_eq!(board.segments.len(), 2);
         assert!(board.segments.iter().any(|s| s.net_id == 1));
         assert!(board.segments.iter().any(|s| s.net_id == 3));
+    }
+
+    #[test]
+    fn endpoint_via_site_steps_off_a_blocked_cell() {
+        use crate::pcb::model::{Board, Footprint, Net, Pad, Rect};
+        let mut board = Board {
+            layers: 2,
+            outline: Some(Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0 }),
+            nets: vec![
+                Net { id: 0, name: String::new() },
+                Net { id: 1, name: "SIG".into() },
+                Net { id: 2, name: "OTHER".into() },
+            ],
+            ..Board::default()
+        };
+        // A foreign pad sits just far enough from the arrival cell to keep a
+        // 0.5 mm via out, while leaving a legal neighbouring cell behind it.
+        board.footprints.push(Footprint {
+            reference: "R1".into(),
+            at: (10.4, 10.0),
+            rot: 0.0,
+            pads: vec![Pad {
+                number: "1".into(),
+                net_id: 2,
+                pos: (10.4, 10.0),
+                offset: (0.0, 0.0),
+                size: (0.2, 0.2),
+                layers: vec!["F.Cu".into()],
+            }],
+            courtyard: None,
+        });
+        let grid = Grid::new(board.outline.unwrap()).unwrap();
+        let layers = ["F.Cu", "B.Cu"];
+        let fine = HashSet::new();
+        let at = (10.0, 10.0);
+        assert!(!endpoint_via_fits(&board, 1, at, &fine));
+        let site = endpoint_via_site(&board, &grid, &layers, 1, at, 1, 0, &fine)
+            .expect("a neighbouring cell must host the via");
+        assert_ne!(site, at);
+        assert!(endpoint_via_fits(&board, 1, site, &fine));
     }
 
     #[test]

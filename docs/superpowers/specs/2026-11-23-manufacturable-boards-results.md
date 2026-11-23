@@ -1,8 +1,8 @@
 # Manufacturable Boards — Milestone 1 (Correctness) Results
 
 Date: 2026-11-23
-Status: Milestone 1 complete. The macropad stand-in is fully routed and passes
-KiCad's DRC gate (0 shorts / 0 clearance / 0 unconnected). Milestone 2 (the real
+Status: Milestone 1 complete. Both A/B boards are fully routed and pass KiCad's
+DRC gate (0 shorts / 0 clearance / 0 unconnected). Milestone 2 (the real
 macropad) is not started.
 
 Spec: `2026-11-23-manufacturable-boards-design.md`
@@ -95,17 +95,32 @@ These were not in the plan, but blocked the writer/clearance goals:
 | Board | KiCad loads | shorts | clearance | unconnected | unrouted nets |
 | --- | --- | --- | --- | --- | --- |
 | `eval/ab/board-12.json` (macropad stand-in) | yes | **0** | **0** | **0** | 0 |
-| `eval/ab/board-6.json` | yes | **0** | **0** | 2 | 0 |
+| `eval/ab/board-6.json` | yes | **0** | **0** | **0** | 0 |
 
 Board-12's only remaining DRC findings are warnings (`silk_over_copper`,
 `silk_overlap`), which the design records but does not gate.
 
-`tests/e2e_acceptance.rs` enforces all three board-12 criteria (0 shorts, 0
-clearance, 0 unconnected) without ignored tests.
+`tests/e2e_acceptance.rs` enforces all three criteria on both boards (0 shorts,
+0 clearance, 0 unconnected) without ignored tests.
 
-Board-6 routes every net, but two `unconnected_items` remain where an endpoint
-via could not be placed within clearance. A fallback that nudges the via to a
-legal neighbouring cell is a small follow-up.
+**Board-6's last two items.** Both were fanout stubs on the QFN whose endpoint
+via had no legal cell. The endpoint sat at the tip of a 0.4 mm-pitch escape comb
+and the placer had parked `R1`/`R2` directly over the escape lanes: there was a
+0.095 mm band between the stub tip and the resistor's keep-out, too narrow for a
+0.15 mm track or a 0.5 mm via. Two changes closed it:
+
+- **Endpoint-via site fallback** (`ferrite/src/router.rs`). When the arrival cell
+  cannot host the via, the router searches the routing grid outward for the
+  nearest cell that hosts the via and short tracks back to the arrival point on
+  both copper layers, then bridges to it instead of leaving a ratsnest. The
+  search is bounded to 3 mm and checks every foreign pad, track and via on
+  both layers.
+- **Deliberate board-6 layout.** The fixture now positions and locks its parts
+  (`eval/ab/board-6.json`), keeping passives off the QFN escape field. This is a
+  fixture fix, not a general solution: the placer still does not reserve
+  fine-pitch escape lanes, so auto-placement can still wall a pad in. Board-12
+  continues to exercise `place`; board-6 is the fixed-layout routing/gate
+  fixture.
 
 ## Benchmark re-baseline (with DRC counts)
 
@@ -114,30 +129,34 @@ Both baselines in `eval/routing/` were regenerated with the final binary,
 
 | Suite | metric | before | after |
 | --- | --- | --- | --- |
-| quick (12) | fully routed | 8 | 6 |
-| quick | unrouted nets | 14 | 44 |
-| quick | wirelength (mm) | 8054 | 6885 |
-| quick | p90 runtime | 2.3 s | 50.6 s |
+| quick (12) | fully routed | 8 | 7 |
+| quick | unrouted nets | 14 | 42 |
+| quick | wirelength (mm) | 8054 | 6960 |
+| quick | p90 runtime | 2.3 s | 52.8 s |
 | quick | timeouts | 0 | 1 |
-| full (30) | fully routed | 17 | 11 |
-| full | unrouted nets | 54 | 313 |
-| full | wirelength (mm) | 44 568 | 36 050 |
-| full | p90 runtime | 49.6 s | 161.0 s |
+| full (30) | fully routed | 17 | 13 |
+| full | unrouted nets | 54 | 294 |
+| full | wirelength (mm) | 44 568 | 38 264 |
+| full | p90 runtime | 49.6 s | 155.8 s |
 | full | timeouts | 0 | 4 |
 
 **Why completion changed.** The old router used a 0.2 mm pad inflation, which
 routed copper that KiCad correctly flags (≈0.1 mm actual clearance), and its
 unpaint bug let paths run through foreign pads at fine pitch. Both are gone.
 Fine-pitch nets now route under the 0.15 mm Fine netclass, so the macropad
-stand-in completes. Neck-down recovered 13 nets on the quick suite (57 → 44
-unrouted) and 85 on the full suite (398 → 313) versus the pre-neck-down
-correctness build. The remaining benchmark failures are dominated by dense
+stand-in completes. Neck-down plus the endpoint-via fallback recovered 15 nets
+on the quick suite (57 → 42 unrouted) and 104 on the full suite (398 → 294)
+versus the pre-neck-down correctness build. The remaining benchmark failures are dominated by dense
 boards, and by input artifacts ferrite does not model (see below).
 
 **Why runtime rose.** Correctness means more searches exhaust instead of finding
 an illegal path. The per-net obstacle build also repeats pad/via/segment
 painting once per net. Parallelising the suite keeps the wall-clock cost
 manageable; per-board p90 is a routing-quality metric, not wall time.
+
+Both baselines here were regenerated after the endpoint-via site fallback. It
+recovered one fully-routed board on the quick suite (6 → 7) and two on the full
+suite (11 → 13), and cut 19 unrouted nets from the full suite (313 → 294).
 
 ### Reading the benchmark DRC counts
 
@@ -162,9 +181,11 @@ ferrite-generated boards (board-6, board-12, and the milestone-2 macropad).
 1. **Milestone 2** — the real macropad: Kailh hotswap socket, MX switch, 3.3 V
    regulator, SPI flash and 12 MHz crystal in the parts bin, then
    `new` → `place` → `route` → `gate` → `export` → order.
-2. **Endpoint-via fallback.** Try a legal neighbouring cell when the exact
-   endpoint cell cannot host a via; this closes board-6's last two unconnected
-   items.
+2. **Escape-aware placement.** The placer does not yet know where a fine-pitch
+   part's escape lanes and endpoint vias go, so auto-placement can park a
+   passive on the only way out of a 0.4 mm-pitch pad (the original board-6
+   failure). The board-6 fixture works around it with a fixed layout; the real
+   macropad will want this modelled in the placer's cost.
 3. **Zone-aware routing.** Parse `(zone …)` copper pours as obstacles (or rip
    and refill them) so benchmark DRC counts isolate the router's own copper.
 
