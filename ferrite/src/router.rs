@@ -166,6 +166,7 @@ pub fn route(
     let grid = Grid::new(outline)?;
     let layers = layer_names(opts.layers);
     let mut plane_nets: HashSet<i32> = HashSet::new();
+    let vias_before_fanout = board.vias.len();
 
     // 4-layer plane fanout: put a via next to each GND/power pad, then exclude
     // those nets from signal routing.
@@ -191,8 +192,7 @@ pub fn route(
         }
     }
     let plane_vias = if opts.layers == Layers::Four {
-        board
-            .vias
+        board.vias[vias_before_fanout..]
             .iter()
             .filter(|v| plane_nets.contains(&v.net_id))
             .count()

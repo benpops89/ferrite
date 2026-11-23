@@ -334,6 +334,20 @@ fn retry_is_deterministic_and_never_rips_pre_existing_copper() {
 }
 
 #[test]
+fn plane_vias_count_only_new_fanout() {
+    use ferrite::pcb::model::Via;
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "GND".into() });
+    b.footprints[0].pads.push(pad("2", 2, (8.0, 12.0)));
+    b.footprints[1].pads.push(pad("2", 2, (32.0, 22.0)));
+    b.vias.push(Via { at: (20.0, 15.0), size: 0.4, drill: 0.2, net_id: 2 });
+    let mut o = opts();
+    o.layers = Layers::Four;
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(report.plane_vias, 2, "only the two fanout vias are new: {report:?}");
+}
+
+#[test]
 fn routes_a_two_pin_net() {
     let mut b = two_pin_board();
     let report = route(&mut b, &opts(), None).unwrap();
