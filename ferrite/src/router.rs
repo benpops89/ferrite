@@ -325,10 +325,16 @@ fn layer_names(layers: Layers) -> Vec<&'static str> {
 }
 
 fn is_plane_net(name: &str) -> bool {
-    matches!(name.to_ascii_uppercase().as_str(), "GND" | "GNDA" | "AGND")
-        || name.to_ascii_uppercase().starts_with("3V3")
-        || name.to_ascii_uppercase().starts_with("5V")
-        || name.to_ascii_uppercase().starts_with("VCC")
+    let n = name.trim().trim_start_matches('+').to_ascii_uppercase();
+    matches!(
+        n.as_str(),
+        "GND" | "GNDA" | "AGND" | "DGND" | "GNDIO" | "GND_DET"
+    ) || n.starts_with("3V3")
+        || n.starts_with("5V")
+        || n.starts_with("VCC")
+        || n.starts_with("VDD")
+        || n.starts_with("VBAT")
+        || n.starts_with("VBUS")
 }
 
 /// Copper-layer indices a pad occupies, in the order of `layers`.
@@ -873,4 +879,19 @@ pub fn path_to_copper(
     flush(run_start, last, &mut segments, &mut length);
 
     (segments, vias, length)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_plane_net;
+
+    #[test]
+    fn plane_names_are_normalised() {
+        for name in ["GND", "gnd", "GNDIO", "DGND", "+5V", "+3V3", "VCC", "VBAT"] {
+            assert!(is_plane_net(name), "{name} must be a plane");
+        }
+        for name in ["12V_PROT", "UART_TX", "Net-(D1-K)", ""] {
+            assert!(!is_plane_net(name), "{name} must not be a plane");
+        }
+    }
 }

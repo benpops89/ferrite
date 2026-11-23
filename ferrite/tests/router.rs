@@ -175,6 +175,19 @@ fn through_hole_pad_blocks_every_layer() {
 }
 
 #[test]
+fn plus_5v_is_fanned_out_on_four_layers() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "+5V".into() });
+    b.footprints[0].pads.push(pad("2", 2, (8.0, 12.0)));
+    b.footprints[1].pads.push(pad("2", 2, (32.0, 22.0)));
+    let mut o = opts();
+    o.layers = Layers::Four;
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(report.plane_vias, 2, "{report:?}");
+    assert_eq!(report.routed, 1);
+}
+
+#[test]
 fn routes_a_two_pin_net() {
     let mut b = two_pin_board();
     let report = route(&mut b, &opts(), None).unwrap();
