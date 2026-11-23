@@ -1,6 +1,6 @@
 use ferrite::pcb::model::{Board, Footprint, Net, Pad, Rect, Segment};
 use ferrite::pcb::sexp;
-use ferrite::router::{route, Layers, RouteOptions};
+use ferrite::router::{route, FailureKind, Layers, RouteOptions};
 
 fn pad(number: &str, net_id: i32, pos: (f64, f64)) -> Pad {
     Pad {
@@ -44,6 +44,62 @@ fn two_pin_board() -> Board {
 
 fn opts() -> RouteOptions {
     RouteOptions::default()
+}
+
+/// Four 0.2 mm segments forming a 1.6 mm square around `pos`, on each layer.
+fn ring_around(pos: (f64, f64), net_id: i32, layers: &[&str]) -> Vec<Segment> {
+    let (x, y) = pos;
+    let h = 0.8;
+    let mut out = Vec::new();
+    for layer in layers {
+        for (a, b) in [
+            ((x - h, y - h), (x + h, y - h)),
+            ((x + h, y - h), (x + h, y + h)),
+            ((x + h, y + h), (x - h, y + h)),
+            ((x - h, y + h), (x - h, y - h)),
+        ] {
+            out.push(Segment { start: a, end: b, width: 0.2, layer: (*layer).into(), net_id });
+        }
+    }
+    out
+}
+
+#[test]
+fn blocked_goal_reports_goal_blocked() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    b.segments.extend(ring_around((32.0, 20.0), 2, &["F.Cu", "B.Cu"]));
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 0);
+    assert_eq!(report.unrouted[0].failure, FailureKind::GoalBlocked);
+    let a = report.attempts.iter().find(|a| a.net == "SIG").unwrap();
+    assert_eq!(a.failure, Some(FailureKind::GoalBlocked));
+    assert!(a.expanded > 0);
+}
+
+#[test]
+fn blocked_start_reports_start_blocked() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    b.segments.extend(ring_around((8.0, 10.0), 2, &["F.Cu", "B.Cu"]));
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 0);
+    assert_eq!(report.unrouted[0].failure, FailureKind::StartBlocked);
+}
+
+#[test]
+fn unreachable_but_open_goal_reports_exhausted() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    for layer in ["F.Cu", "B.Cu"] {
+        for i in 0..150 {
+            let y = 0.3 + i as f64 * 0.2;
+            b.segments.push(Segment { start: (20.0, y), end: (20.0, y + 0.2), width: 0.3, layer: layer.into(), net_id: 2 });
+        }
+    }
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 0);
+    assert_eq!(report.unrouted[0].failure, FailureKind::Exhausted);
 }
 
 #[test]
@@ -103,6 +159,9 @@ fn reports_a_bottleneck_when_fully_blocked() {
     assert_eq!(report.unrouted[0].net, "SIG");
     let (x, y) = report.unrouted[0].bottleneck;
     assert!((20.0..=40.0).contains(&x) && (5.0..=30.0).contains(&y), "bottleneck {x},{y} off-board");
+    let a = report.attempts.iter().find(|a| a.net == "SIG").unwrap();
+    assert_eq!(a.failure, Some(FailureKind::Exhausted));
+    assert!(a.closest_h > 0.0);
 }
 
 #[test]

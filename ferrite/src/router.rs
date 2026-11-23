@@ -69,11 +69,41 @@ impl Default for RouteOptions {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FailureKind {
+    StartBlocked,
+    GoalBlocked,
+    Exhausted,
+}
+
+impl FailureKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            FailureKind::StartBlocked => "start-blocked",
+            FailureKind::GoalBlocked => "goal-blocked",
+            FailureKind::Exhausted => "exhausted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct NetAttempt {
+    pub net: String,
+    pub order: usize,
+    pub routed: bool,
+    pub failure: Option<FailureKind>,
+    pub expanded: usize,
+    pub closest_h: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct UnroutedNet {
     pub net: String,
     /// Board coordinate (mm) of the cell the pathfinder could not get past.
     pub bottleneck: (f64, f64),
+    pub failure: FailureKind,
+    pub closest_h: f64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -83,6 +113,7 @@ pub struct RouteReport {
     pub vias: usize,
     pub plane_vias: usize,
     pub wirelength_mm: f64,
+    pub attempts: Vec<NetAttempt>,
 }
 
 impl RouteReport {
@@ -224,17 +255,20 @@ pub fn route(
 
         let tree = mst_edges(&points, &grid);
         let mut routed_paths: Vec<Path> = Vec::new();
-        let mut failed: Option<(f64, f64)> = None;
+        let mut failed: Option<((f64, f64), FailureKind, f64)> = None;
+        let mut expanded = 0usize;
 
         for (a, b) in tree {
-            match grid.astar(
+            let search = grid.astar(
                 a,
                 b,
                 &net_blocked,
                 &layers,
                 heat.as_deref(),
                 opts.alpha,
-            )? {
+            )?;
+            expanded += search.expanded;
+            match search.path {
                 Some(path) => {
                     for (x, y, layer) in &path.points {
                         grid.paint_point(&mut net_blocked, (*x, *y, *layer));
@@ -242,16 +276,30 @@ pub fn route(
                     routed_paths.push(path);
                 }
                 None => {
-                    failed = Some(grid.closest_reach(a, b, &net_blocked, &layers));
+                    let start_radius = pad_escape_radius(board, a);
+                    let goal_radius = pad_escape_radius(board, b);
+                    let kind = classify_failure(&search, start_radius, goal_radius);
+                    let bottleneck = grid.closest_reach(a, b, &net_blocked, &layers);
+                    failed = Some((bottleneck, kind, search.closest_h));
                     break;
                 }
             }
         }
 
-        if let Some(bottleneck) = failed {
+        if let Some((bottleneck, failure, closest_h)) = failed {
             report.unrouted.push(UnroutedNet {
-                net: name,
+                net: name.clone(),
                 bottleneck,
+                failure,
+                closest_h,
+            });
+            report.attempts.push(NetAttempt {
+                net: name,
+                order: report.attempts.len(),
+                routed: false,
+                failure: Some(failure),
+                expanded,
+                closest_h,
             });
             continue;
         }
@@ -264,6 +312,14 @@ pub fn route(
             report.wirelength_mm += length;
         }
         report.routed += 1;
+        report.attempts.push(NetAttempt {
+            net: name,
+            order: report.attempts.len(),
+            routed: true,
+            failure: None,
+            expanded,
+            closest_h: 0.0,
+        });
     }
 
     Ok(report)
@@ -325,6 +381,42 @@ fn mst_edges(points: &[(f64, f64)], _grid: &Grid) -> Vec<((f64, f64), (f64, f64)
 #[derive(Debug, Clone)]
 pub struct Path {
     pub points: Vec<(i32, i32, u8)>,
+}
+
+/// The outcome of one A* call, including what it learned while failing.
+struct Search {
+    path: Option<Path>,
+    expanded: usize,
+    closest_h: f64,
+    /// Farthest expanded cell from the start, in millimetres.
+    reach_mm: f64,
+}
+
+/// Radius of the pocket a pad's own clearance keeps free around it.
+fn pad_escape_radius(board: &Board, at: (f64, f64)) -> f64 {
+    board
+        .footprints
+        .iter()
+        .flat_map(|fp| fp.pads.iter())
+        .filter(|p| (p.pos.0 - at.0).abs() < 1e-6 && (p.pos.1 - at.1).abs() < 1e-6)
+        .map(|p| p.size.0.max(p.size.1) / 2.0 + (TRACK_MM + CLEARANCE_MM) / 2.0)
+        .fold(0.0, f64::max)
+}
+
+/// Classify an exhausted search without consulting the straight-line probe.
+///
+/// A start that never leaves its own pad pocket is blocked; a search that gets
+/// within a goal pad's pocket but not to the pad is blocked at the goal.
+fn classify_failure(search: &Search, start_radius: f64, goal_radius: f64) -> FailureKind {
+    // One blocked ring is about four grid cells thick at this pitch.
+    let slack = 4.0 * GRID_MM;
+    if search.expanded <= 1 || search.reach_mm <= start_radius + slack {
+        FailureKind::StartBlocked
+    } else if search.closest_h * GRID_MM <= goal_radius + slack {
+        FailureKind::GoalBlocked
+    } else {
+        FailureKind::Exhausted
+    }
 }
 
 struct Grid {
@@ -472,11 +564,16 @@ impl Grid {
         layers: &[&str],
         heat: Option<&[f32]>,
         alpha: f64,
-    ) -> Result<Option<Path>> {
+    ) -> Result<Search> {
         let start_cell = self.to_cell(start);
         let goal_cell = self.to_cell(goal);
         if !self.inside(start_cell) || !self.inside(goal_cell) {
-            return Ok(None);
+            return Ok(Search {
+                path: None,
+                expanded: 0,
+                closest_h: f64::INFINITY,
+                reach_mm: 0.0,
+            });
         }
 
         type Key = GridKey;
@@ -501,6 +598,9 @@ impl Grid {
         let mut open: BinaryHeap<Entry> = BinaryHeap::new();
         let mut g: HashMap<Key, f64> = HashMap::new();
         let mut came: HashMap<Key, Key> = HashMap::new();
+        let mut expanded = 0usize;
+        let mut closest_h = f64::INFINITY;
+        let mut reach_mm = 0.0f64;
         let start_key: Key = (start_cell.0, start_cell.1, 0, 8);
         g.insert(start_key, 0.0);
         open.push(Entry {
@@ -524,6 +624,14 @@ impl Grid {
                 Some(v) => *v,
                 None => continue,
             };
+            expanded += 1;
+            let h = self.heuristic((key.0, key.1), goal_cell);
+            if h < closest_h {
+                closest_h = h;
+            }
+            let dx = (key.0 - start_cell.0) as f64;
+            let dy = (key.1 - start_cell.1) as f64;
+            reach_mm = reach_mm.max((dx * dx + dy * dy).sqrt() * GRID_MM);
             if (key.0, key.1) == goal_cell {
                 let mut path = vec![key];
                 let mut cursor = key;
@@ -535,9 +643,14 @@ impl Grid {
                     }
                 }
                 path.reverse();
-                return Ok(Some(Path {
-                    points: path.into_iter().map(|(x, y, l, _)| (x, y, l)).collect(),
-                }));
+                return Ok(Search {
+                    path: Some(Path {
+                        points: path.into_iter().map(|(x, y, l, _)| (x, y, l)).collect(),
+                    }),
+                    expanded,
+                    closest_h: 0.0,
+                    reach_mm,
+                });
             }
 
             // Same cell, different layer: a via.
@@ -593,7 +706,12 @@ impl Grid {
             }
         }
 
-        Ok(None)
+        Ok(Search {
+            path: None,
+            expanded,
+            closest_h,
+            reach_mm,
+        })
     }
 
     /// Map a router cell onto the rasterizer's 256x256 heatmap.
