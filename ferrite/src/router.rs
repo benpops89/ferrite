@@ -10,7 +10,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::error::{Error, Result};
 use crate::ml::DensityModel;
-use crate::pcb::model::{Board, Pad, Rect, Segment, Via};
+use crate::pcb::model::{rotate, Board, Pad, Rect, Segment, Via};
 
 /// Routing grid pitch. Resolutions finer than this blow up memory on big boards.
 pub const GRID_MM: f64 = 0.1;
@@ -184,6 +184,121 @@ impl RouteReport {
     }
 }
 
+/// Distance from a point to a rectangle (zero when inside).
+fn point_rect_distance(p: (f64, f64), rect: Rect) -> f64 {
+    let dx = (rect.x - p.0).max(p.0 - (rect.x + rect.w)).max(0.0);
+    let dy = (rect.y - p.1).max(p.1 - (rect.y + rect.h)).max(0.0);
+    (dx * dx + dy * dy).sqrt()
+}
+
+/// Reserve an escape corridor for the finest-pitch pads.
+///
+/// A 0.4 mm QFN pad is 0.2 mm wide with 0.2 mm between neighbours: no other
+/// net may claim its only way out. A short stub along the pad's outward axis,
+/// committed before routing, makes every other net see the lane as occupied.
+/// Only pads whose narrow side is <= 0.22 mm are fanned out; coarser pads have
+/// room, and fanning them all would just add congestion.
+fn fanout_fine_pads(board: &mut Board, grid: &Grid, layers: &[&str], jobs: &mut [NetJob]) {
+    let mut stubs: Vec<Segment> = Vec::new();
+    for job in jobs.iter_mut() {
+        let net_id = job.1;
+        for p in job.2.iter_mut() {
+            let Some((fp_at, fp_rot, pad)) = find_pad(board, *p) else {
+                continue;
+            };
+            if pad.size.0.min(pad.size.1) > 0.22 {
+                continue;
+            }
+            let radial = (p.0 - fp_at.0, p.1 - fp_at.1);
+            let axes = [rotate((1.0, 0.0), fp_rot), rotate((0.0, 1.0), fp_rot)];
+            let pick = axes
+                .iter()
+                .max_by(|a, b| {
+                    let da = (a.0 * radial.0 + a.1 * radial.1).abs();
+                    let db = (b.0 * radial.0 + b.1 * radial.1).abs();
+                    da.partial_cmp(&db).unwrap_or(Ordering::Equal)
+                })
+                .copied()
+                .unwrap_or(axes[0]);
+            let dot = pick.0 * radial.0 + pick.1 * radial.1;
+            let sign = if dot >= 0.0 { 1.0 } else { -1.0 };
+            let dir = (pick.0 * sign, pick.1 * sign);
+            let reach = pad.size.0.max(pad.size.1) / 2.0 + 0.35;
+            let layer = pad
+                .layers
+                .iter()
+                .find(|l| layers.contains(&l.as_str()))
+                .map(String::as_str)
+                .unwrap_or(layers[0])
+                .to_string();
+
+            let mut chosen = None;
+            for factor in [1.0, 0.75, 0.5] {
+                let raw = (p.0 + dir.0 * reach * factor, p.1 + dir.1 * reach * factor);
+                let cell = grid.to_cell(raw);
+                if !grid.inside(cell) {
+                    continue;
+                }
+                let end = grid.to_mm(cell);
+                if !stub_is_clear(board, &stubs, *p, end, net_id) {
+                    continue;
+                }
+                chosen = Some(end);
+                break;
+            }
+            let Some(end) = chosen else { continue };
+            stubs.push(Segment { start: *p, end, width: TRACK_MM, layer, net_id });
+            *p = end;
+        }
+    }
+    board.segments.extend(stubs);
+}
+
+fn find_pad(board: &Board, at: (f64, f64)) -> Option<((f64, f64), f64, &Pad)> {
+    board.footprints.iter().find_map(|fp| {
+        fp.pads
+            .iter()
+            .find(|p| (p.pos.0 - at.0).abs() < 1e-6 && (p.pos.1 - at.1).abs() < 1e-6)
+            .map(|p| (fp.at, fp.rot, p))
+    })
+}
+
+fn stub_is_clear(
+    board: &Board,
+    pending: &[Segment],
+    start: (f64, f64),
+    end: (f64, f64),
+    net_id: i32,
+) -> bool {
+    // 1e-3 mm absorbs floating-point noise between exactly-parallel lanes
+    // without allowing a physically meaningful clearance loss.
+    const EPS: f64 = 1e-3;
+    let steps = 12;
+    for step in 0..=steps {
+        let t = step as f64 / steps as f64;
+        let p = (start.0 + (end.0 - start.0) * t, start.1 + (end.1 - start.1) * t);
+        for fp in &board.footprints {
+            for pad in &fp.pads {
+                if pad.net_id == net_id {
+                    continue;
+                }
+                if point_rect_distance(p, pad_rect(pad, fp.rot)) < pad_inflation() - EPS {
+                    return false;
+                }
+            }
+        }
+        for seg in board.segments.iter().chain(pending.iter()) {
+            if seg.net_id == net_id {
+                continue;
+            }
+            if point_segment_distance(p, seg.start, seg.end) < track_inflation() - EPS {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 pub fn route(
     board: &mut Board,
     opts: &RouteOptions,
@@ -230,10 +345,6 @@ pub fn route(
         0
     };
 
-    // Only copper added by this call may be ripped.
-    let orig_segments = board.segments.len();
-    let orig_vias = board.vias.len();
-
     // Heatmap, if a model is available.
     let heat: Option<Vec<f32>> = match (model, opts.no_ml) {
         (Some(m), false) => {
@@ -273,6 +384,15 @@ pub fn route(
         // Only nets that are not already connected get touched.
         jobs.retain(|(_, net_id, _)| !already_connected(board, *net_id));
     }
+
+    // Reserve fine-pitch pad escapes before any net claims them. The stubs are
+    // not rippable: a retry must not free a pad's only way out.
+    if !opts.incremental {
+        fanout_fine_pads(board, &grid, &layers, &mut jobs);
+    }
+    // Only copper added by this call may be ripped.
+    let orig_segments = board.segments.len();
+    let orig_vias = board.vias.len();
 
     let started = Instant::now();
     let mut states: Vec<Option<JobState>> = vec![None; jobs.len()];
@@ -1171,7 +1291,7 @@ impl Grid {
             let dx = (key.0 - start_cell.0) as f64;
             let dy = (key.1 - start_cell.1) as f64;
             reach_mm = reach_mm.max((dx * dx + dy * dy).sqrt() * GRID_MM);
-            if (key.0, key.1) == goal_cell {
+            if (key.0, key.1) == goal_cell && key.2 == start_key.2 {
                 let mut path = vec![key];
                 let mut cursor = key;
                 while let Some(prev) = came.get(&cursor).copied() {
