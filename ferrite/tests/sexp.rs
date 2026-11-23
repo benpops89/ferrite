@@ -39,6 +39,12 @@ fn atoms_preserve_spelling() {
 }
 
 #[test]
+fn quoted_unicode_round_trips() {
+    let forms = sexp::parse("(value \"héllo ☃\")").unwrap();
+    assert_eq!(forms[0].arg_atom(0), Some("héllo ☃"));
+}
+
+#[test]
 fn parses_a_large_quoted_atom_in_linear_time() {
     // A real board can carry a megabyte of quoted strings. Re-validating the
     // remaining file for every character makes export quadratic and stalls it.
