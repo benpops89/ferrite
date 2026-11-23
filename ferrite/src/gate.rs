@@ -187,6 +187,11 @@ pub fn project_path(board: &Path) -> PathBuf {
     board.with_extension("kicad_pro")
 }
 
+/// KiCad's per-user local project settings, written beside the project.
+pub fn prl_path(board: &Path) -> PathBuf {
+    board.with_extension("kicad_prl")
+}
+
 /// Ensure a project file exists for `board`; returns true when this call wrote
 /// it (so a temporary DRC board can clean it up).
 pub fn ensure_project(board: &Path) -> Result<bool> {
@@ -216,6 +221,7 @@ pub fn run_drc(board: &Path) -> Result<GateReport> {
     if !out.exists() {
         if created_project {
             let _ = std::fs::remove_file(project_path(board));
+            let _ = std::fs::remove_file(prl_path(board));
         }
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::msg(format!(
@@ -228,6 +234,7 @@ pub fn run_drc(board: &Path) -> Result<GateReport> {
     let _ = std::fs::remove_file(&out);
     if created_project {
         let _ = std::fs::remove_file(project_path(board));
+        let _ = std::fs::remove_file(prl_path(board));
     }
     parse_drc_json(&raw)
 }
