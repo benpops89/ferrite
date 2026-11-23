@@ -1,7 +1,7 @@
 # Routing recovery and benchmark — Design
 
 Date: 2026-11-23
-Status: awaiting approval
+Status: implemented — see `2026-11-23-routing-recovery-results.md`
 Supersedes: the open "ML v2" direction. The model stays as it is (opt-in,
 unembedded); this work is about the router.
 
@@ -356,3 +356,31 @@ step starts.
 - Whether the suite runner lives behind a feature flag; it should not be part of
   the default user path.
 - Exact timeout defaults, within the stated gates.
+
+## Implementation amendments (2026-11-23)
+
+Three defects the design did not anticipate had to be fixed before retry could
+mean anything; all are recorded in the results doc.
+
+1. **Cross-net shorts.** Copper routed earlier in the same call was not in the
+   obstacle set, so later nets could route through it. Fixed and pinned by a
+   regression test. The baseline was regenerated afterwards.
+2. **Edge-inset pads.** Pads inside the 0.3 mm edge inset returned from A*
+   immediately (`expanded = 0`). Endpoints are now clamped and bridged to the
+   pad with a short stub.
+3. **Runaway searches.** With edges clamped, goal-blocked searches expanded up
+   to ~10M states (131 s). `RouteOptions.search_cap` bounds one connection at
+   5M states, above the 3.9M that successful corpus searches need.
+
+Scope changes forced by the corrected baseline:
+
+- Retry rips only copper added by the current `route()` call and at most the two
+  nearest nets. Ripping pre-existing copper is out of scope and needs a product
+  decision.
+- The design's absolute success targets (≤16 unrouted nets, ≥75/81 boards) were
+  measured against a shorting router and are void. The gate is relative to the
+  corrected baseline: no board regressions, fewer unrouted nets, p90 ≤ 1.5×,
+  no sparse-board regression.
+- The DRC check could not run: `kicad-cli` cannot load ferrite's written board.
+  This is a pre-existing writer incompatibility, now a blocking next step rather
+  than a gate that passes.

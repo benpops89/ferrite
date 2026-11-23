@@ -1,0 +1,2508 @@
+{
+  "header": {
+    "commit": "7abcb38",
+    "version": "0.1.0",
+    "manifest": "quick.json",
+    "manifest_path": "../eval/routing/quick.json",
+    "timeout_ms": 120000,
+    "retry_budget_ms": 60000,
+    "grid_mm": 0.1,
+    "track_mm": 0.2,
+    "clearance_mm": 0.2,
+    "command": "../target/release/ferrite route-suite --manifest ../eval/routing/quick.json --baseline ../eval/routing/baseline-quick-2026-11-23.json --no-ml --timeout-ms 120000 --route-budget-ms 60000 --json"
+  },
+  "boards": [
+    {
+      "name": "board_011_000",
+      "class": "sparse",
+      "fully_routed": true,
+      "routed": 2,
+      "unrouted_nets": [],
+      "wirelength_mm": 11.463961030678933,
+      "vias": 0,
+      "plane_vias": 0,
+      "runtime_ms": 2,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "Net-(J1-Pin_1)",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 421,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J2-Pin_1)",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 401,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_050_000",
+      "class": "sparse",
+      "fully_routed": true,
+      "routed": 1,
+      "unrouted_nets": [],
+      "wirelength_mm": 45.52964645562822,
+      "vias": 0,
+      "plane_vias": 0,
+      "runtime_ms": 32,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 23604,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_052_000",
+      "class": "sparse",
+      "fully_routed": true,
+      "routed": 2,
+      "unrouted_nets": [],
+      "wirelength_mm": 421.3120199984646,
+      "vias": 5,
+      "plane_vias": 0,
+      "runtime_ms": 448,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 79540,
+          "closest_h": 0.0
+        },
+        {
+          "net": "VCC",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 231947,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_028_000",
+      "class": "sparse",
+      "fully_routed": true,
+      "routed": 4,
+      "unrouted_nets": [],
+      "wirelength_mm": 91.57960312803934,
+      "vias": 1,
+      "plane_vias": 0,
+      "runtime_ms": 89,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "/VFuse",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 594,
+          "closest_h": 0.0
+        },
+        {
+          "net": "GND",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 66703,
+          "closest_h": 0.0
+        },
+        {
+          "net": "VCC",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 650,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1-A)",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 34,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_000_000",
+      "class": "typical",
+      "fully_routed": true,
+      "routed": 19,
+      "unrouted_nets": [],
+      "wirelength_mm": 435.741248045882,
+      "vias": 26,
+      "plane_vias": 0,
+      "runtime_ms": 677,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 158814,
+          "closest_h": 0.0
+        },
+        {
+          "net": "VCC",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 64507,
+          "closest_h": 0.0
+        },
+        {
+          "net": "+3.3V",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 14138,
+          "closest_h": 0.0
+        },
+        {
+          "net": "+5V",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 6458,
+          "closest_h": 0.0
+        },
+        {
+          "net": "RX",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 41683,
+          "closest_h": 0.0
+        },
+        {
+          "net": "TX",
+          "order": 5,
+          "routed": true,
+          "failure": null,
+          "expanded": 78239,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/D_N",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 30706,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/D_P",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 37074,
+          "closest_h": 0.0
+        },
+        {
+          "net": "BOOT",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 22753,
+          "closest_h": 0.0
+        },
+        {
+          "net": "EN",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 140185,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J1-VBUS)",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 414,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(Q1-E)",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 191,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(Q2-E)",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 101,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1-A)",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 17,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D2-A)",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 17,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D3-A)",
+          "order": 15,
+          "routed": true,
+          "failure": null,
+          "expanded": 20,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D4-PadC)",
+          "order": 16,
+          "routed": true,
+          "failure": null,
+          "expanded": 32,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(Q1-B)",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 25722,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(Q2-B)",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 987,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_012_000",
+      "class": "typical",
+      "fully_routed": true,
+      "routed": 36,
+      "unrouted_nets": [],
+      "wirelength_mm": 700.9395595453614,
+      "vias": 22,
+      "plane_vias": 0,
+      "runtime_ms": 1697,
+      "timed_out": false,
+      "passes": 2,
+      "rips": 1,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 237457,
+          "closest_h": 0.0
+        },
+        {
+          "net": "+3V3",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 4158,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Buzzer",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 27031,
+          "closest_h": 0.0
+        },
+        {
+          "net": "VCC",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 98440,
+          "closest_h": 0.0
+        },
+        {
+          "net": "A",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 7776,
+          "closest_h": 0.0
+        },
+        {
+          "net": "B",
+          "order": 5,
+          "routed": true,
+          "failure": null,
+          "expanded": 69143,
+          "closest_h": 0.0
+        },
+        {
+          "net": "B1",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 81050,
+          "closest_h": 0.0
+        },
+        {
+          "net": "B2",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 9773,
+          "closest_h": 0.0
+        },
+        {
+          "net": "C",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 18466,
+          "closest_h": 0.0
+        },
+        {
+          "net": "CLK",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 8574,
+          "closest_h": 0.0
+        },
+        {
+          "net": "D",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 93281,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 67422,
+          "closest_h": 0.0
+        },
+        {
+          "net": "G1",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 48219,
+          "closest_h": 0.0
+        },
+        {
+          "net": "G2",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 51620,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Latch",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 76124,
+          "closest_h": 0.0
+        },
+        {
+          "net": "OE",
+          "order": 15,
+          "routed": true,
+          "failure": null,
+          "expanded": 22429,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Pot",
+          "order": 16,
+          "routed": true,
+          "failure": null,
+          "expanded": 19282,
+          "closest_h": 0.0
+        },
+        {
+          "net": "R1",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 76913,
+          "closest_h": 0.0
+        },
+        {
+          "net": "R2",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 179988,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Reset",
+          "order": 19,
+          "routed": true,
+          "failure": null,
+          "expanded": 4984,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Sens_J",
+          "order": 20,
+          "routed": true,
+          "failure": null,
+          "expanded": 15878,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Sens_P",
+          "order": 21,
+          "routed": true,
+          "failure": null,
+          "expanded": 3886,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Start",
+          "order": 22,
+          "routed": true,
+          "failure": null,
+          "expanded": 135,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Stop",
+          "order": 23,
+          "routed": true,
+          "failure": null,
+          "expanded": 4342,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1-A)",
+          "order": 24,
+          "routed": true,
+          "failure": null,
+          "expanded": 9582,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J8-Pin_2)",
+          "order": 25,
+          "routed": true,
+          "failure": null,
+          "expanded": 83,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(Q1-D)",
+          "order": 26,
+          "routed": true,
+          "failure": null,
+          "expanded": 3015,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-3V3_EN-Pad37)",
+          "order": 27,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-ADC_VREF-Pad35)",
+          "order": 28,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-GPIO0-Pad1)",
+          "order": 29,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-GPIO1-Pad2)",
+          "order": 30,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-GPIO18-Pad24)",
+          "order": 31,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-GPIO19-Pad25)",
+          "order": 32,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-GPIO20-Pad26)",
+          "order": 33,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-RUN-Pad30)",
+          "order": 34,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(U1-VBUS-Pad40)",
+          "order": 35,
+          "routed": true,
+          "failure": null,
+          "expanded": 1,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_024_000",
+      "class": "typical",
+      "fully_routed": false,
+      "routed": 26,
+      "unrouted_nets": [
+        "Row3"
+      ],
+      "wirelength_mm": 788.6068468156536,
+      "vias": 19,
+      "plane_vias": 0,
+      "runtime_ms": 2768,
+      "timed_out": false,
+      "passes": 2,
+      "rips": 2,
+      "attempts": [
+        {
+          "net": "Col0",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 587140,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Col2",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 70198,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Col1",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 139115,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Row0",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 194275,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Row1",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 362786,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Row3",
+          "order": 5,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 39038,
+          "closest_h": 80.2842712474619
+        },
+        {
+          "net": "Col3",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 933,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Row2",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 118647,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Row4",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 225158,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1-A)",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 390,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D10-A)",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 490,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D11-A)",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 132,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D12-A)",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 6456,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D13-A)",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 390,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D14-A)",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 704,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D15-A)",
+          "order": 15,
+          "routed": true,
+          "failure": null,
+          "expanded": 363,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D16-A)",
+          "order": 16,
+          "routed": true,
+          "failure": null,
+          "expanded": 121,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D17-A)",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 1293,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D2-A)",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 398,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D3-A)",
+          "order": 19,
+          "routed": true,
+          "failure": null,
+          "expanded": 135,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D4-A)",
+          "order": 20,
+          "routed": true,
+          "failure": null,
+          "expanded": 234,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D5-A)",
+          "order": 21,
+          "routed": true,
+          "failure": null,
+          "expanded": 390,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D6-A)",
+          "order": 22,
+          "routed": true,
+          "failure": null,
+          "expanded": 704,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D7-A)",
+          "order": 23,
+          "routed": true,
+          "failure": null,
+          "expanded": 157,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D8-A)",
+          "order": 24,
+          "routed": true,
+          "failure": null,
+          "expanded": 10321,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D9-A)",
+          "order": 25,
+          "routed": true,
+          "failure": null,
+          "expanded": 390,
+          "closest_h": 0.0
+        },
+        {
+          "net": "unconnected-(22pinflat1-PadMP)",
+          "order": 26,
+          "routed": true,
+          "failure": null,
+          "expanded": 144,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_091_000",
+      "class": "typical",
+      "fully_routed": true,
+      "routed": 28,
+      "unrouted_nets": [],
+      "wirelength_mm": 742.2254685319158,
+      "vias": 60,
+      "plane_vias": 0,
+      "runtime_ms": 2260,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 248501,
+          "closest_h": 0.0
+        },
+        {
+          "net": "+3.3V",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 231541,
+          "closest_h": 0.0
+        },
+        {
+          "net": "+VDC",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 33863,
+          "closest_h": 0.0
+        },
+        {
+          "net": "RESET",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 99199,
+          "closest_h": 0.0
+        },
+        {
+          "net": "OSIN",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 426,
+          "closest_h": 0.0
+        },
+        {
+          "net": "OSOUT",
+          "order": 5,
+          "routed": true,
+          "failure": null,
+          "expanded": 3621,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J1-Pin_1)",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 4836,
+          "closest_h": 0.0
+        },
+        {
+          "net": "SWCLK",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 302954,
+          "closest_h": 0.0
+        },
+        {
+          "net": "SWDIO",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 178842,
+          "closest_h": 0.0
+        },
+        {
+          "net": "BOOT0",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 52094,
+          "closest_h": 0.0
+        },
+        {
+          "net": "BOOT1",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 12935,
+          "closest_h": 0.0
+        },
+        {
+          "net": "CAN_RX",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 743,
+          "closest_h": 0.0
+        },
+        {
+          "net": "CAN_TX",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 5698,
+          "closest_h": 0.0
+        },
+        {
+          "net": "LED1",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 254834,
+          "closest_h": 0.0
+        },
+        {
+          "net": "LED2",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 353158,
+          "closest_h": 0.0
+        },
+        {
+          "net": "LIN_EN",
+          "order": 15,
+          "routed": true,
+          "failure": null,
+          "expanded": 55805,
+          "closest_h": 0.0
+        },
+        {
+          "net": "LIN_INH",
+          "order": 16,
+          "routed": true,
+          "failure": null,
+          "expanded": 19890,
+          "closest_h": 0.0
+        },
+        {
+          "net": "LIN_RX",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 56,
+          "closest_h": 0.0
+        },
+        {
+          "net": "LIN_TX",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 205,
+          "closest_h": 0.0
+        },
+        {
+          "net": "LIN_WAKE",
+          "order": 19,
+          "routed": true,
+          "failure": null,
+          "expanded": 56167,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1-A)",
+          "order": 20,
+          "routed": true,
+          "failure": null,
+          "expanded": 21,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D2-A)",
+          "order": 21,
+          "routed": true,
+          "failure": null,
+          "expanded": 21,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J2-Pin_3)",
+          "order": 22,
+          "routed": true,
+          "failure": null,
+          "expanded": 650,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J2-Pin_4)",
+          "order": 23,
+          "routed": true,
+          "failure": null,
+          "expanded": 1529,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J3-Pin_5)",
+          "order": 24,
+          "routed": true,
+          "failure": null,
+          "expanded": 282,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J4-Pin_1)",
+          "order": 25,
+          "routed": true,
+          "failure": null,
+          "expanded": 341,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J4-Pin_2)",
+          "order": 26,
+          "routed": true,
+          "failure": null,
+          "expanded": 852,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U1-RS)",
+          "order": 27,
+          "routed": true,
+          "failure": null,
+          "expanded": 27,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_095_000",
+      "class": "known-partial",
+      "fully_routed": false,
+      "routed": 56,
+      "unrouted_nets": [
+        "12V_PROT",
+        "/io2/LIM_1",
+        "/io2/LIM_2",
+        "A_DIR{slash}19",
+        "A_MF{slash}20",
+        "A_PUL{slash}13",
+        "Net-(D32-K)",
+        "Net-(R29-Pad2)",
+        "Net-(R30-Pad2)",
+        "Net-(R31-Pad2)",
+        "Net-(R32-Pad2)"
+      ],
+      "wirelength_mm": 3155.5833682879725,
+      "vias": 177,
+      "plane_vias": 0,
+      "runtime_ms": 82231,
+      "timed_out": false,
+      "passes": 2,
+      "rips": 1,
+      "attempts": [
+        {
+          "net": "GNDIO",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 111462,
+          "closest_h": 0.0
+        },
+        {
+          "net": "+5V",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 279004,
+          "closest_h": 0.0
+        },
+        {
+          "net": "GNDPI",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 129485,
+          "closest_h": 0.0
+        },
+        {
+          "net": "12V_PROT",
+          "order": 3,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 391359,
+          "closest_h": 137.0
+        },
+        {
+          "net": "+3.3V",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 570355,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/I2C/SCL",
+          "order": 5,
+          "routed": true,
+          "failure": null,
+          "expanded": 390523,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/I2C/SDA",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 421944,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/ENC_A",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 698489,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/ENC_B",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 221245,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/ENC_Z",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 1504967,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/LIM_1",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 1465622,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/LIM_2",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 333533,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/io2/ENC_A",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 204937,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/io2/ENC_B",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 96954,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/io2/ENC_Z",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 110772,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/io2/LIM_1",
+          "order": 15,
+          "routed": false,
+          "failure": "search-cap",
+          "expanded": 5013174,
+          "closest_h": 3.0
+        },
+        {
+          "net": "/io2/LIM_2",
+          "order": 16,
+          "routed": false,
+          "failure": "search-cap",
+          "expanded": 5002577,
+          "closest_h": 3.0
+        },
+        {
+          "net": "/12v_in/VBST-SW-L1",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 11256,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/ID_SCL",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 8909,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/ID_SDA",
+          "order": 19,
+          "routed": true,
+          "failure": null,
+          "expanded": 1864,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/DIR-",
+          "order": 20,
+          "routed": true,
+          "failure": null,
+          "expanded": 163093,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/MF-",
+          "order": 21,
+          "routed": true,
+          "failure": null,
+          "expanded": 297809,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/IO/PUL-",
+          "order": 22,
+          "routed": true,
+          "failure": null,
+          "expanded": 68964,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/io2/DIR-",
+          "order": 23,
+          "routed": true,
+          "failure": null,
+          "expanded": 10056,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/io2/MF-",
+          "order": 24,
+          "routed": true,
+          "failure": null,
+          "expanded": 166785,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/io2/PUL-",
+          "order": 25,
+          "routed": true,
+          "failure": null,
+          "expanded": 30450,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U13-VFB)",
+          "order": 26,
+          "routed": true,
+          "failure": null,
+          "expanded": 57054,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-AN4)",
+          "order": 27,
+          "routed": true,
+          "failure": null,
+          "expanded": 96154,
+          "closest_h": 0.0
+        },
+        {
+          "net": "PI_SCL",
+          "order": 28,
+          "routed": true,
+          "failure": null,
+          "expanded": 135693,
+          "closest_h": 0.0
+        },
+        {
+          "net": "PI_SDA",
+          "order": 29,
+          "routed": true,
+          "failure": null,
+          "expanded": 1196761,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/12v_in/12V_IN",
+          "order": 30,
+          "routed": true,
+          "failure": null,
+          "expanded": 28998,
+          "closest_h": 0.0
+        },
+        {
+          "net": "A_DIR{slash}19",
+          "order": 31,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 1,
+          "closest_h": 656.4974746830584
+        },
+        {
+          "net": "A_ENC_A{slash}5",
+          "order": 32,
+          "routed": true,
+          "failure": null,
+          "expanded": 198905,
+          "closest_h": 0.0
+        },
+        {
+          "net": "A_ENC_B{slash}6",
+          "order": 33,
+          "routed": true,
+          "failure": null,
+          "expanded": 135274,
+          "closest_h": 0.0
+        },
+        {
+          "net": "A_ENC_Z{slash}26",
+          "order": 34,
+          "routed": true,
+          "failure": null,
+          "expanded": 130757,
+          "closest_h": 0.0
+        },
+        {
+          "net": "A_LIM_1{slash}12",
+          "order": 35,
+          "routed": true,
+          "failure": null,
+          "expanded": 221361,
+          "closest_h": 0.0
+        },
+        {
+          "net": "A_LIM_2{slash}21",
+          "order": 36,
+          "routed": true,
+          "failure": null,
+          "expanded": 21613,
+          "closest_h": 0.0
+        },
+        {
+          "net": "A_MF{slash}20",
+          "order": 37,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 1,
+          "closest_h": 691.8528137423857
+        },
+        {
+          "net": "A_PUL{slash}13",
+          "order": 38,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 1,
+          "closest_h": 645.7279220613578
+        },
+        {
+          "net": "E_DIR{slash}23",
+          "order": 39,
+          "routed": true,
+          "failure": null,
+          "expanded": 338968,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E_ENC_A{slash}17",
+          "order": 40,
+          "routed": true,
+          "failure": null,
+          "expanded": 232689,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E_ENC_B{slash}22",
+          "order": 41,
+          "routed": true,
+          "failure": null,
+          "expanded": 524821,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E_ENC_Z{slash}27",
+          "order": 42,
+          "routed": true,
+          "failure": null,
+          "expanded": 453587,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E_LIM_1{slash}25",
+          "order": 43,
+          "routed": true,
+          "failure": null,
+          "expanded": 117434,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E_LIM_2{slash}16",
+          "order": 44,
+          "routed": true,
+          "failure": null,
+          "expanded": 653750,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E_MF{slash}24",
+          "order": 45,
+          "routed": true,
+          "failure": null,
+          "expanded": 806390,
+          "closest_h": 0.0
+        },
+        {
+          "net": "E_PUL{slash}18",
+          "order": 46,
+          "routed": true,
+          "failure": null,
+          "expanded": 1252941,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D29-A)",
+          "order": 47,
+          "routed": true,
+          "failure": null,
+          "expanded": 1465037,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D32-K)",
+          "order": 48,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 1,
+          "closest_h": 16.0
+        },
+        {
+          "net": "Net-(F1-Pad1)",
+          "order": 49,
+          "routed": true,
+          "failure": null,
+          "expanded": 62,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R12-Pad2)",
+          "order": 50,
+          "routed": true,
+          "failure": null,
+          "expanded": 309883,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R13-Pad2)",
+          "order": 51,
+          "routed": true,
+          "failure": null,
+          "expanded": 280628,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R14-Pad2)",
+          "order": 52,
+          "routed": true,
+          "failure": null,
+          "expanded": 377709,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R15-Pad2)",
+          "order": 53,
+          "routed": true,
+          "failure": null,
+          "expanded": 387050,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R29-Pad2)",
+          "order": 54,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 1,
+          "closest_h": 491.7695526217005
+        },
+        {
+          "net": "Net-(R30-Pad2)",
+          "order": 55,
+          "routed": false,
+          "failure": "search-cap",
+          "expanded": 5000001,
+          "closest_h": 3.0
+        },
+        {
+          "net": "Net-(R31-Pad2)",
+          "order": 56,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 1,
+          "closest_h": 560.1126983722081
+        },
+        {
+          "net": "Net-(R32-Pad2)",
+          "order": 57,
+          "routed": false,
+          "failure": "search-cap",
+          "expanded": 5000001,
+          "closest_h": 3.0
+        },
+        {
+          "net": "Net-(U1-WP)",
+          "order": 58,
+          "routed": true,
+          "failure": null,
+          "expanded": 938,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U13-VBST)",
+          "order": 59,
+          "routed": true,
+          "failure": null,
+          "expanded": 40,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-AN1)",
+          "order": 60,
+          "routed": true,
+          "failure": null,
+          "expanded": 518009,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-AN2)",
+          "order": 61,
+          "routed": true,
+          "failure": null,
+          "expanded": 13232,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-AN3)",
+          "order": 62,
+          "routed": true,
+          "failure": null,
+          "expanded": 20,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U9-AN1)",
+          "order": 63,
+          "routed": true,
+          "failure": null,
+          "expanded": 396161,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U9-AN2)",
+          "order": 64,
+          "routed": true,
+          "failure": null,
+          "expanded": 238802,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U9-AN3)",
+          "order": 65,
+          "routed": true,
+          "failure": null,
+          "expanded": 11183,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U9-AN4)",
+          "order": 66,
+          "routed": true,
+          "failure": null,
+          "expanded": 166230,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_044_000",
+      "class": "known-partial",
+      "fully_routed": false,
+      "routed": 35,
+      "unrouted_nets": [
+        "GND"
+      ],
+      "wirelength_mm": 622.6128799923731,
+      "vias": 19,
+      "plane_vias": 0,
+      "runtime_ms": 1718,
+      "timed_out": false,
+      "passes": 2,
+      "rips": 1,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": false,
+          "failure": "start-blocked",
+          "expanded": 170494,
+          "closest_h": 34.384776310850235
+        },
+        {
+          "net": "5V",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 237104,
+          "closest_h": 0.0
+        },
+        {
+          "net": "3V3",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 88457,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/Power supply/V_USB",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 14078,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/BLUE",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 32700,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/GREEN",
+          "order": 5,
+          "routed": true,
+          "failure": null,
+          "expanded": 89302,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MCU/Button_1",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 51005,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MCU/temperature",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 5624,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/Power supply/Enable",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 2483,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/RED",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 91271,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/USB/DN",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 5166,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/USB/DP",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 3908,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/WHITE",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 57826,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(BAT1-+)",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 118,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1A-A)",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 59048,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1A-K)",
+          "order": 15,
+          "routed": true,
+          "failure": null,
+          "expanded": 5361,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1B-A)",
+          "order": 16,
+          "routed": true,
+          "failure": null,
+          "expanded": 3151,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1B-K)",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 247,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1C-A)",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 2302,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1C-K)",
+          "order": 19,
+          "routed": true,
+          "failure": null,
+          "expanded": 299,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1D-A)",
+          "order": 20,
+          "routed": true,
+          "failure": null,
+          "expanded": 16706,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1D-K)",
+          "order": 21,
+          "routed": true,
+          "failure": null,
+          "expanded": 1969,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC6-XI)",
+          "order": 22,
+          "routed": true,
+          "failure": null,
+          "expanded": 155,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC6-XO)",
+          "order": 23,
+          "routed": true,
+          "failure": null,
+          "expanded": 98,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MCU/LED_strip",
+          "order": 24,
+          "routed": true,
+          "failure": null,
+          "expanded": 2128,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MCU/RX",
+          "order": 25,
+          "routed": true,
+          "failure": null,
+          "expanded": 35304,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MCU/TX",
+          "order": 26,
+          "routed": true,
+          "failure": null,
+          "expanded": 207493,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(CN1-CC1)",
+          "order": 27,
+          "routed": true,
+          "failure": null,
+          "expanded": 140,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(CN1-CC2)",
+          "order": 28,
+          "routed": true,
+          "failure": null,
+          "expanded": 3231,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC1-SW)",
+          "order": 29,
+          "routed": true,
+          "failure": null,
+          "expanded": 22,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC2-SW)",
+          "order": 30,
+          "routed": true,
+          "failure": null,
+          "expanded": 22,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC3-SW)",
+          "order": 31,
+          "routed": true,
+          "failure": null,
+          "expanded": 22,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC4-SW)",
+          "order": 32,
+          "routed": true,
+          "failure": null,
+          "expanded": 33,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC5-EN)",
+          "order": 33,
+          "routed": true,
+          "failure": null,
+          "expanded": 33,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC5-IO15)",
+          "order": 34,
+          "routed": true,
+          "failure": null,
+          "expanded": 524,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(IC5-~{RST})",
+          "order": 35,
+          "routed": true,
+          "failure": null,
+          "expanded": 33,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_007_000",
+      "class": "known-partial",
+      "fully_routed": true,
+      "routed": 27,
+      "unrouted_nets": [],
+      "wirelength_mm": 355.98582233137705,
+      "vias": 31,
+      "plane_vias": 0,
+      "runtime_ms": 334,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 42676,
+          "closest_h": 0.0
+        },
+        {
+          "net": "+3V3",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 43056,
+          "closest_h": 0.0
+        },
+        {
+          "net": "VBUS",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 11857,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C10-Pad2)",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 152,
+          "closest_h": 0.0
+        },
+        {
+          "net": "D+",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 18239,
+          "closest_h": 0.0
+        },
+        {
+          "net": "D-",
+          "order": 5,
+          "routed": true,
+          "failure": null,
+          "expanded": 10238,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R3-Pad1)",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 150177,
+          "closest_h": 0.0
+        },
+        {
+          "net": "T1",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 1909,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C12-Pad1)",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 280,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C14-Pad2)",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 360,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R8-Pad2)",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 73,
+          "closest_h": 0.0
+        },
+        {
+          "net": "RST",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 21971,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C12-Pad2)",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 58,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C7-Pad2)",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 131,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C8-Pad2)",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 68,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C9-Pad2)",
+          "order": 15,
+          "routed": true,
+          "failure": null,
+          "expanded": 110,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1-Pad2)",
+          "order": 16,
+          "routed": true,
+          "failure": null,
+          "expanded": 59,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D2-Pad1)",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 59,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D4-Pad2)",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 124,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D4-Pad4)",
+          "order": 19,
+          "routed": true,
+          "failure": null,
+          "expanded": 252,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J1-PadA5)",
+          "order": 20,
+          "routed": true,
+          "failure": null,
+          "expanded": 2883,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J1-PadB5)",
+          "order": 21,
+          "routed": true,
+          "failure": null,
+          "expanded": 1857,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R4-Pad1)",
+          "order": 22,
+          "routed": true,
+          "failure": null,
+          "expanded": 99,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(R7-Pad2)",
+          "order": 23,
+          "routed": true,
+          "failure": null,
+          "expanded": 14,
+          "closest_h": 0.0
+        },
+        {
+          "net": "SWCLK",
+          "order": 24,
+          "routed": true,
+          "failure": null,
+          "expanded": 613,
+          "closest_h": 0.0
+        },
+        {
+          "net": "SWDIO",
+          "order": 25,
+          "routed": true,
+          "failure": null,
+          "expanded": 252,
+          "closest_h": 0.0
+        },
+        {
+          "net": "TDO",
+          "order": 26,
+          "routed": true,
+          "failure": null,
+          "expanded": 19672,
+          "closest_h": 0.0
+        }
+      ]
+    },
+    {
+      "name": "board_085_000",
+      "class": "known-partial",
+      "fully_routed": true,
+      "routed": 33,
+      "unrouted_nets": [],
+      "wirelength_mm": 694.0816951690922,
+      "vias": 43,
+      "plane_vias": 0,
+      "runtime_ms": 1045,
+      "timed_out": false,
+      "passes": 1,
+      "rips": 0,
+      "attempts": [
+        {
+          "net": "GND",
+          "order": 0,
+          "routed": true,
+          "failure": null,
+          "expanded": 154960,
+          "closest_h": 0.0
+        },
+        {
+          "net": "VCC",
+          "order": 1,
+          "routed": true,
+          "failure": null,
+          "expanded": 92444,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-VREG_VOUT)",
+          "order": 2,
+          "routed": true,
+          "failure": null,
+          "expanded": 6111,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/5V",
+          "order": 3,
+          "routed": true,
+          "failure": null,
+          "expanded": 44927,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J2-Pin_5)",
+          "order": 4,
+          "routed": true,
+          "failure": null,
+          "expanded": 126079,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/QSPI_SS",
+          "order": 5,
+          "routed": true,
+          "failure": null,
+          "expanded": 2982,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/USB_DM",
+          "order": 6,
+          "routed": true,
+          "failure": null,
+          "expanded": 1010,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/USB_DP",
+          "order": 7,
+          "routed": true,
+          "failure": null,
+          "expanded": 798,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(C15-Pad2)",
+          "order": 8,
+          "routed": true,
+          "failure": null,
+          "expanded": 264,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J2-Pin_7)",
+          "order": 9,
+          "routed": true,
+          "failure": null,
+          "expanded": 1674,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(S3-B)",
+          "order": 10,
+          "routed": true,
+          "failure": null,
+          "expanded": 54698,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-XIN)",
+          "order": 11,
+          "routed": true,
+          "failure": null,
+          "expanded": 5866,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MEMCARD_CLK",
+          "order": 12,
+          "routed": true,
+          "failure": null,
+          "expanded": 1425,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MEMCARD_CS",
+          "order": 13,
+          "routed": true,
+          "failure": null,
+          "expanded": 569,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MEMCARD_INTERRUPT",
+          "order": 14,
+          "routed": true,
+          "failure": null,
+          "expanded": 171675,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MEMCARD_MISO",
+          "order": 15,
+          "routed": true,
+          "failure": null,
+          "expanded": 2689,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MEMCARD_MOSI",
+          "order": 16,
+          "routed": true,
+          "failure": null,
+          "expanded": 65366,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/MEMCARD_SENSE",
+          "order": 17,
+          "routed": true,
+          "failure": null,
+          "expanded": 32841,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/QSPI_SCLK",
+          "order": 18,
+          "routed": true,
+          "failure": null,
+          "expanded": 2882,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/QSPI_SD0",
+          "order": 19,
+          "routed": true,
+          "failure": null,
+          "expanded": 56,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/QSPI_SD1",
+          "order": 20,
+          "routed": true,
+          "failure": null,
+          "expanded": 12958,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/QSPI_SD2",
+          "order": 21,
+          "routed": true,
+          "failure": null,
+          "expanded": 1296,
+          "closest_h": 0.0
+        },
+        {
+          "net": "/QSPI_SD3",
+          "order": 22,
+          "routed": true,
+          "failure": null,
+          "expanded": 4708,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(D1-Pad2)",
+          "order": 23,
+          "routed": true,
+          "failure": null,
+          "expanded": 186,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J1-CC1)",
+          "order": 24,
+          "routed": true,
+          "failure": null,
+          "expanded": 166,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J1-CC2)",
+          "order": 25,
+          "routed": true,
+          "failure": null,
+          "expanded": 61,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J3-Pin_1)",
+          "order": 26,
+          "routed": true,
+          "failure": null,
+          "expanded": 3108,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(J3-Pin_3)",
+          "order": 27,
+          "routed": true,
+          "failure": null,
+          "expanded": 6804,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(S4-B)",
+          "order": 28,
+          "routed": true,
+          "failure": null,
+          "expanded": 139012,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-GPIO25)",
+          "order": 29,
+          "routed": true,
+          "failure": null,
+          "expanded": 10115,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-USB_DM)",
+          "order": 30,
+          "routed": true,
+          "failure": null,
+          "expanded": 138,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-USB_DP)",
+          "order": 31,
+          "routed": true,
+          "failure": null,
+          "expanded": 573,
+          "closest_h": 0.0
+        },
+        {
+          "net": "Net-(U2-XOUT)",
+          "order": 32,
+          "routed": true,
+          "failure": null,
+          "expanded": 266,
+          "closest_h": 0.0
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "boards": 12,
+    "fully_routed": 9,
+    "partial": 3,
+    "timed_out": 0,
+    "unrouted_nets": 13,
+    "wirelength_mm": 8065.662119332439,
+    "runtime_median_ms": 677,
+    "runtime_p90_ms": 2768,
+    "runtime_max_ms": 82231,
+    "by_class": {
+      "known-partial": {
+        "boards": 4,
+        "fully_routed": 2,
+        "unrouted_nets": 12
+      },
+      "sparse": {
+        "boards": 4,
+        "fully_routed": 4,
+        "unrouted_nets": 0
+      },
+      "typical": {
+        "boards": 4,
+        "fully_routed": 3,
+        "unrouted_nets": 1
+      }
+    }
+  }
+}

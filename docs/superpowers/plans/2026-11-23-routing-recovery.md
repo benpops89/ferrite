@@ -775,3 +775,26 @@ git commit -m "docs: record routing recovery results"
 - Spec coverage: telemetry §2 → Task 1; suite/baseline §1, §6 → Tasks 2–3 (Task 3 also generates `after-full` in Task 7); layer-aware pads and rotation §3 → Task 4; plane names §4 → Task 5; rip-up §5 → Task 6; census/decision §7 → Task 7.
 - Type consistency: `NetAttempt`/`FailureKind` defined in Task 1 are the only attempt types used by `suite.rs`; `pad_layer_indices` and `pad_rect` are the names used by both the router and its tests; `SuiteReport` is the type both the CLI and `--baseline` read.
 - Review Focus coverage: `*.Cu` → Task 4; missing board → Task 2; zero-net summary → Task 2; timeout/zero budget → Task 6; incremental → Task 6.
+
+---
+
+## Execution amendments (2026-11-23)
+
+The plan's task order held, but implementation exposed three prerequisites that
+became their own tasks before retry:
+
+- **Task 5b:** cross-net blocking. Copper routed earlier in the call was not in
+  the obstacle set, so different nets shorted. `Grid::paint_path` now paints
+  committed paths into the running set; `crossing_nets_do_not_short` pins it.
+- **Task 5c:** re-baseline. The first baselines were produced by the shorting
+  router and were discarded.
+- **Task 5d/5e:** edge-inset pads (clamp + stub) and `search_cap` (5M, because
+  successful corpus searches need up to 3.9M). Both changed outcomes, so the
+  baselines were regenerated again.
+
+Task 6 shipped with two rulings: rip at most the two nearest nets (four or more
+cost runtime without recovering nets), and prove recovery on the corpus rather
+than with a brittle synthetic fixture. Results are in
+`docs/superpowers/specs/2026-11-23-routing-recovery-results.md`: full suite
+17→18 fully routed, 54→53 unrouted, p90 49.6→48.4 s; the design's absolute
+targets were void and the gate is now relative to the corrected baseline.
