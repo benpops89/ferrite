@@ -6,6 +6,10 @@
 
 use crate::error::{Error, Result};
 
+/// Marks an atom that was quoted in the source (or must be written quoted).
+/// U+0001 is not a legal character in a KiCad symbol, so it cannot collide.
+const QUOTED: char = '\u{1}';
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Atom(String),
@@ -56,7 +60,7 @@ impl Node {
     /// This node as an atom string.
     pub fn atom(&self) -> Option<&str> {
         match self {
-            Node::Atom(s) => Some(s.as_str()),
+            Node::Atom(s) => Some(s.strip_prefix(QUOTED).unwrap_or(s)),
             Node::List(_) => None,
         }
     }
@@ -187,7 +191,7 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'"') => {
                     self.pos += 1;
-                    return Ok(Node::Atom(out));
+                    return Ok(Node::Atom(format!("{QUOTED}{out}")));
                 }
                 Some(b'\\') => {
                     self.pos += 1;
@@ -277,26 +281,36 @@ fn needs_quotes(atom: &str) -> bool {
 
 fn write_atom(out: &mut String, atom: &str) {
     if needs_quotes(atom) {
-        out.push('"');
-        for ch in atom.chars() {
-            match ch {
-                '"' => out.push_str("\\\""),
-                '\\' => out.push_str("\\\\"),
-                '\n' => out.push_str("\\n"),
-                '\t' => out.push_str("\\t"),
-                '\r' => out.push_str("\\r"),
-                other => out.push(other),
-            }
-        }
-        out.push('"');
+        write_quoted(out, atom);
     } else {
         out.push_str(atom);
     }
 }
 
+fn write_quoted(out: &mut String, text: &str) {
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+}
+
 fn write_node(out: &mut String, node: &Node) {
     match node {
-        Node::Atom(s) => write_atom(out, s),
+        Node::Atom(s) => {
+            if let Some(text) = s.strip_prefix(QUOTED) {
+                write_quoted(out, text);
+            } else {
+                write_atom(out, s);
+            }
+        }
         Node::List(items) => {
             out.push('(');
             for (i, item) in items.iter().enumerate() {

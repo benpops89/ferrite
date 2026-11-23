@@ -206,6 +206,7 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
             for via in board.vias.iter().skip(existing_vias) {
                 write::append_via(&mut forms, via)?;
             }
+            write::apply_netclasses(&mut forms, &board)?;
             let safe_name = entry.name.replace(['/', '\\'], "_");
             let tmp = std::env::temp_dir().join(format!(
                 "ferrite-gate-{}-{safe_name}.kicad_pcb",

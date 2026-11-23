@@ -10,7 +10,7 @@ use crate::design::{validate, Design, PadRef};
 use crate::error::{Error, Result};
 use crate::parts_bin::{BinPart, PartsBin};
 use crate::pcb::sexp::{self, Node};
-use crate::pcb::write::fmt;
+use crate::pcb::write::{fmt, net_class};
 
 #[derive(Debug, Clone)]
 pub struct CompiledBoard {
@@ -454,33 +454,6 @@ fn netlist_markdown(design: &Design, bin: &PartsBin) -> String {
         }
     }
     md
-}
-
-fn net_class(name: &str, clearance: f64, trace: f64, nets: &[String]) -> Node {
-    let mut items = vec![
-        Node::Atom("net_class".into()),
-        Node::Atom(name.into()),
-        Node::Atom(String::new()),
-        Node::List(vec![
-            Node::Atom("clearance".into()),
-            Node::Atom(fmt(clearance)),
-        ]),
-        Node::List(vec![
-            Node::Atom("trace_width".into()),
-            Node::Atom(fmt(trace)),
-        ]),
-        list(&["via_dia", "0.5"]),
-        list(&["via_drill", "0.3"]),
-        list(&["uvia_dia", "0.3"]),
-        list(&["uvia_drill", "0.1"]),
-    ];
-    for net in nets {
-        items.push(Node::List(vec![
-            Node::Atom("add_net".into()),
-            Node::Atom(net.clone()),
-        ]));
-    }
-    Node::List(items)
 }
 
 fn list(parts: &[&str]) -> Node {

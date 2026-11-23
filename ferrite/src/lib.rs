@@ -326,6 +326,7 @@ fn cmd_route(
     }
 
     if let Some(out_path) = out {
+        pcb::write::apply_netclasses(&mut forms, &board)?;
         std::fs::write(out_path, pcb::sexp::to_string(&forms))?;
         gate::ensure_project(out_path)?;
     }

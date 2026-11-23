@@ -224,6 +224,75 @@ fn xy_list(head: &str, (x, y): (f64, f64)) -> Node {
 }
 
 /// Format a coordinate the way KiCad does: no trailing `.0`, at most 6 decimals.
+/// Build a `(net_class ...)` node with the given rules and net assignments.
+pub fn net_class(name: &str, clearance: f64, trace: f64, nets: &[String]) -> Node {
+    let mut items = vec![
+        Node::Atom("net_class".into()),
+        Node::Atom(name.into()),
+        Node::Atom(String::new()),
+        Node::List(vec![
+            Node::Atom("clearance".into()),
+            Node::Atom(fmt(clearance)),
+        ]),
+        Node::List(vec![
+            Node::Atom("trace_width".into()),
+            Node::Atom(fmt(trace)),
+        ]),
+        Node::List(vec![Node::Atom("via_dia".into()), Node::Atom("0.5".into())]),
+        Node::List(vec![Node::Atom("via_drill".into()), Node::Atom("0.3".into())]),
+        Node::List(vec![Node::Atom("uvia_dia".into()), Node::Atom("0.3".into())]),
+        Node::List(vec![Node::Atom("uvia_drill".into()), Node::Atom("0.1".into())]),
+    ];
+    for net in nets {
+        items.push(Node::List(vec![
+            Node::Atom("add_net".into()),
+            Node::Atom(net.clone()),
+        ]));
+    }
+    Node::List(items)
+}
+
+/// Replace the board's netclasses with ferrite's Default/Fine partition.
+///
+/// This keeps KiCad's DRC rules in lockstep with the router: fine-pitch nets
+/// use the documented 0.15 mm neck-down, all others stay at 0.2 mm. It applies
+/// to boards ferrite did not generate (the routing benchmark), where the input
+/// file may have no netclass at all.
+pub fn apply_netclasses(forms: &mut [Node], board: &crate::pcb::model::Board) -> Result<()> {
+    let fine = crate::pcb::model::fine_net_ids(board);
+    let root = root_mut(forms)?;
+    let Node::List(items) = root else {
+        return Err(Error::msg("`kicad_pcb` root is not a list"));
+    };
+    items.retain(|node| {
+        node.head() != Some("net_class") && node.head() != Some("netclass")
+    });
+    let mut default_nets = Vec::new();
+    let mut fine_nets = Vec::new();
+    for net in &board.nets {
+        if net.id == 0 || net.name.is_empty() {
+            continue;
+        }
+        if fine.contains(&net.id) {
+            fine_nets.push(net.name.clone());
+        } else {
+            default_nets.push(net.name.clone());
+        }
+    }
+    let classes = vec![
+        net_class("Default", 0.2, 0.2, &default_nets),
+        net_class("Fine", 0.15, 0.15, &fine_nets),
+    ];
+    let insert_at = items
+        .iter()
+        .position(|node| matches!(node.head(), Some("footprint") | Some("module")))
+        .unwrap_or(items.len());
+    for (offset, class) in classes.into_iter().enumerate() {
+        items.insert(insert_at + offset, class);
+    }
+    Ok(())
+}
+
 pub fn fmt(v: f64) -> String {
     let rounded = (v * 1_000_000.0).round() / 1_000_000.0;
     if (rounded - rounded.trunc()).abs() < f64::EPSILON {
