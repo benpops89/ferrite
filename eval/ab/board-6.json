@@ -1,0 +1,18 @@
+{
+  "board": { "width_mm": 40, "height_mm": 30, "layers": 2 },
+  "parts": [
+    { "ref": "J1", "bin": "usb-c-16p", "at": { "x": 5, "y": 15 }, "lock": true },
+    { "ref": "U1", "bin": "rp2040" },
+    { "ref": "R1", "bin": "res-0402-10k" },
+    { "ref": "R2", "bin": "res-0402-10k" },
+    { "ref": "C1", "bin": "cap-0402-100n" },
+    { "ref": "D1", "bin": "led-0603-red" }
+  ],
+  "nets": [
+    { "name": "5V", "pads": ["J1.A4", "J1.B4", "C1.1"] },
+    { "name": "3V3", "pads": ["U1.1", "R1.1", "R2.1"] },
+    { "name": "GND", "pads": ["U1.2", "J1.A1", "J1.B1", "C1.2", "D1.2"] },
+    { "name": "USB_DP", "pads": ["J1.A6", "U1.3"] },
+    { "name": "LED_A", "pads": ["U1.7", "R2.2", "D1.1"] }
+  ]
+}
