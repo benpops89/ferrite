@@ -140,6 +140,91 @@ fn pad_net_map<'a>(
     Ok(map)
 }
 
+/// Pads stacked at the same coordinate are one physical contact.
+///
+/// Connectors such as USB-C expose both pin aliases (`A1` and `B12`) as
+/// separate pads at one location. A netlist may name only one alias; bind the
+/// net to every alias so KiCad does not see two coincident pads on different
+/// (or missing) nets. Different nets on one physical contact are a design
+/// error: the copper would short.
+fn coalesce_stacked_pads(
+    footprint: &[Node],
+    pad_nets: &BTreeMap<String, (i32, String)>,
+) -> Result<BTreeMap<String, (i32, String)>> {
+    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for node in footprint {
+        if node.head() != Some("pad") {
+            continue;
+        }
+        let Some(number) = node.arg_atom(0) else {
+            continue;
+        };
+        if number.is_empty() {
+            continue;
+        }
+        let Some(geometry) = pad_geometry(node) else {
+            continue;
+        };
+        let aliases = groups.entry(geometry).or_default();
+        if !aliases.iter().any(|n| n == number) {
+            aliases.push(number.to_string());
+        }
+    }
+
+    let mut out = pad_nets.clone();
+    for aliases in groups.values() {
+        if aliases.len() < 2 {
+            continue;
+        }
+        let mut assigned: Option<(i32, String)> = None;
+        for alias in aliases {
+            let Some(net) = pad_nets.get(alias) else {
+                continue;
+            };
+            match &assigned {
+                Some(existing) if existing.0 != net.0 => {
+                    return Err(Error::msg(format!(
+                        "stacked pads {} are one physical contact but assigned to \
+                         `{}` and `{}`",
+                        aliases.join("/"),
+                        existing.1,
+                        net.1
+                    )))
+                }
+                Some(_) => {}
+                None => assigned = Some(net.clone()),
+            }
+        }
+        if let Some(net) = assigned {
+            for alias in aliases {
+                out.insert(alias.clone(), net.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Position, size, and layers of a pad, excluding its number. Two pads with the
+/// same key occupy the same copper.
+fn pad_geometry(node: &Node) -> Option<String> {
+    let part = |key: &str| -> Option<String> {
+        let list = node.find(key)?;
+        Some(
+            list.args()
+                .iter()
+                .filter_map(Node::atom)
+                .collect::<Vec<_>>()
+                .join(","),
+        )
+    };
+    Some(format!(
+        "{}|{}|{}",
+        part("at")?,
+        part("size")?,
+        part("layers")?
+    ))
+}
+
 fn instantiate(
     part: &crate::design::PartSpec,
     bin_part: &BinPart,
@@ -150,6 +235,7 @@ fn instantiate(
         Node::List(items) => items.clone(),
         Node::Atom(_) => return Err(Error::msg("bin footprint is not a list")),
     };
+    let pad_nets = coalesce_stacked_pads(&footprint, pad_nets)?;
 
     // (module "Name" ...) -> (footprint "Name" ...)
     if let Some(head) = footprint.first_mut() {
@@ -360,4 +446,45 @@ fn xy(head: &str, x: f64, y: f64) -> Node {
         Node::Atom(fmt(x)),
         Node::Atom(fmt(y)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pcb::sexp;
+
+    fn footprint() -> Vec<Node> {
+        let Node::List(items) = sexp::parse_one(
+            r#"(footprint "USB"
+                (pad "A1" smd roundrect (at -3.25 -4.045) (size 0.6 1.45) (layers "F.Cu" "F.Mask"))
+                (pad "B12" smd roundrect (at -3.25 -4.045) (size 0.6 1.45) (layers "F.Cu" "F.Mask"))
+                (pad "A4" smd roundrect (at -2.45 -4.045) (size 0.6 1.45) (layers "F.Cu" "F.Mask"))
+                (pad "B9" smd roundrect (at -2.45 -4.045) (size 0.6 1.45) (layers "F.Cu" "F.Mask")))"#,
+        )
+        .unwrap() else {
+            panic!("footprint is a list");
+        };
+        items
+    }
+
+    #[test]
+    fn stacked_pad_aliases_share_one_net() {
+        let mut nets = BTreeMap::new();
+        nets.insert("A1".to_string(), (1, "GND".to_string()));
+        nets.insert("A4".to_string(), (2, "5V".to_string()));
+        let out = coalesce_stacked_pads(&footprint(), &nets).unwrap();
+        assert_eq!(out.get("B12"), Some(&(1, "GND".to_string())));
+        assert_eq!(out.get("B9"), Some(&(2, "5V".to_string())));
+    }
+
+    #[test]
+    fn stacked_pads_on_different_nets_are_an_error() {
+        let mut nets = BTreeMap::new();
+        nets.insert("A1".to_string(), (1, "GND".to_string()));
+        nets.insert("B12".to_string(), (2, "5V".to_string()));
+        let err = coalesce_stacked_pads(&footprint(), &nets)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("stacked pads"), "{err}");
+    }
 }
