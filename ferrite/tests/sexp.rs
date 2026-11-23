@@ -59,3 +59,14 @@ fn parses_a_large_quoted_atom_in_linear_time() {
         "parsing a 128 KiB quoted atom took {elapsed:?}"
     );
 }
+
+#[test]
+fn quoted_atoms_keep_their_quotes() {
+    // KiCad expects e.g. `(generator_version "8.0")` as a string; emitting it
+    // bare makes the board unloadable.
+    let text = r#"(kicad_pcb (generator_version "8.0") (paper "A4") (net 1 GND))"#;
+    let out = sexp::to_string(&sexp::parse(text).unwrap());
+    assert!(out.contains(r#"(generator_version "8.0")"#), "{out}");
+    assert!(out.contains(r#"(paper "A4")"#), "{out}");
+    assert!(out.contains("(net 1 GND)"), "{out}");
+}

@@ -118,3 +118,20 @@ fn copper_edge_clearance_counts_as_clearance() {
     assert_eq!(report.clearance_violations, 1);
     assert!(!report.pass);
 }
+
+#[test]
+fn drc_helpers_write_a_neckdown_project() {
+    let dir = std::env::temp_dir().join(format!("ferrite-drc-project-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let board = dir.join("board.kicad_pcb");
+    std::fs::write(&board, "(kicad_pcb)").unwrap();
+
+    assert!(ferrite::gate::ensure_project(&board).unwrap());
+    let project = std::fs::read_to_string(ferrite::gate::project_path(&board)).unwrap();
+    assert!(project.contains("\"min_track_width\": 0.15"));
+    assert!(project.contains("\"min_clearance\": 0.15"));
+    // Existing projects are respected.
+    assert!(!ferrite::gate::ensure_project(&board).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
