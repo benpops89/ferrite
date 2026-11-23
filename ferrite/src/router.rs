@@ -5,6 +5,7 @@
 //! placement, or swap pins instead of hand-editing copper.
 
 use std::cmp::Ordering;
+use std::time::Instant;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::error::{Error, Result};
@@ -34,7 +35,15 @@ type GridKey = (i32, i32, u8, u8);
 /// One net's routing work: name, net id, and every pad position on it.
 type NetJob = (String, i32, Vec<(f64, f64)>);
 
+/// A routed path with the two pad centres it must reach.
+type RoutedPath = (Path, (f64, f64), (f64, f64));
+/// Every path for one net.
+type RoutedPaths = Vec<RoutedPath>;
+
 const BEND_COST: f64 = 0.2;
+/// Most nets one retry pass may rip; rerouting a whole neighbourhood is slow
+/// and rarely helps.
+const MAX_RIP_NETS: usize = 2;
 const VIA_COST: f64 = 20.0;
 const MAX_CELLS: usize = 6_000_000;
 
@@ -57,6 +66,16 @@ pub struct RouteOptions {
     pub alpha: f64,
     /// Maximum A* states expanded for one connection before giving up.
     pub search_cap: usize,
+    /// Maximum routing passes including the first.
+    pub max_passes: usize,
+    /// Hard per-board wall clock, checked between passes.
+    pub timeout_ms: u64,
+    /// Extra time allowed for retry passes; 0 disables retries.
+    pub retry_budget_ms: u64,
+    /// How far around a failed cell to rip copper, in millimetres.
+    pub rip_radius_mm: f64,
+    /// Cost added per cell used in the previous pass.
+    pub congestion_weight: f64,
 }
 
 impl Default for RouteOptions {
@@ -68,6 +87,11 @@ impl Default for RouteOptions {
             no_ml: false,
             alpha: 0.2,
             search_cap: 5_000_000,
+            max_passes: 3,
+            timeout_ms: 120_000,
+            retry_budget_ms: 30_000,
+            rip_radius_mm: 1.5,
+            congestion_weight: 0.5,
         }
     }
 }
@@ -119,6 +143,9 @@ pub struct RouteReport {
     pub plane_vias: usize,
     pub wirelength_mm: f64,
     pub attempts: Vec<NetAttempt>,
+    pub passes: usize,
+    pub rips: usize,
+    pub timed_out: bool,
 }
 
 impl RouteReport {
@@ -137,15 +164,11 @@ pub fn route(
         .ok_or_else(|| Error::msg("cannot route a board with no Edge.Cuts outline"))?;
 
     let grid = Grid::new(outline)?;
-    let mut report = RouteReport::default();
-
-    // Obstacles: existing copper of other nets, and pads of other nets.
-    let mut blocked: HashSet<(i32, i32, u8)> = HashSet::new();
     let layers = layer_names(opts.layers);
+    let mut plane_nets: HashSet<i32> = HashSet::new();
 
     // 4-layer plane fanout: put a via next to each GND/power pad, then exclude
     // those nets from signal routing.
-    let mut plane_nets: HashSet<i32> = HashSet::new();
     if opts.layers == Layers::Four {
         for fp in &board.footprints {
             for pad in &fp.pads {
@@ -163,28 +186,23 @@ pub fn route(
                         net_id: pad.net_id,
                     });
                     plane_nets.insert(pad.net_id);
-                    report.plane_vias += 1;
                 }
             }
         }
     }
+    let plane_vias = if opts.layers == Layers::Four {
+        board
+            .vias
+            .iter()
+            .filter(|v| plane_nets.contains(&v.net_id))
+            .count()
+    } else {
+        0
+    };
 
-    for seg in &board.segments {
-        let layer_index = layers.iter().position(|l| *l == seg.layer).unwrap_or(0) as u8;
-        grid.paint_segment(&mut blocked, seg.start, seg.end, layer_index, (TRACK_MM + CLEARANCE_MM) / 2.0);
-    }
-    for fp in &board.footprints {
-        for pad in &fp.pads {
-            // Pads of the net we are routing are targets, not obstacles; treat
-            // all pads as blocked for every other net.
-            grid.paint_rect(
-                &mut blocked,
-                pad_rect(pad, fp.rot),
-                &pad_layer_indices(pad, &layers),
-                (TRACK_MM + CLEARANCE_MM) / 2.0,
-            );
-        }
-    }
+    // Only copper added by this call may be ripped.
+    let orig_segments = board.segments.len();
+    let orig_vias = board.vias.len();
 
     // Heatmap, if a model is available.
     let heat: Option<Vec<f32>> = match (model, opts.no_ml) {
@@ -197,12 +215,9 @@ pub fn route(
     };
 
     // Nets to route, largest first: hard nets get the channels while they exist.
-    let mut nets: Vec<NetJob> = Vec::new();
+    let mut jobs: Vec<NetJob> = Vec::new();
     for net in &board.nets {
-        if net.id == 0 || net.name.is_empty() {
-            continue;
-        }
-        if plane_nets.contains(&net.id) {
+        if net.id == 0 || net.name.is_empty() || plane_nets.contains(&net.id) {
             continue;
         }
         if let Some(only) = &opts.only_net {
@@ -220,119 +235,366 @@ pub fn route(
         if points.len() < 2 {
             continue;
         }
-        nets.push((net.name.clone(), net.id, points));
+        jobs.push((net.name.clone(), net.id, points));
     }
-    nets.sort_by(|a, b| b.2.len().cmp(&a.2.len()).then(a.0.cmp(&b.0)));
+    jobs.sort_by(|a, b| b.2.len().cmp(&a.2.len()).then(a.0.cmp(&b.0)));
 
     if opts.incremental {
         // Only nets that are not already connected get touched.
-        nets.retain(|(_, net_id, _)| !already_connected(board, *net_id));
+        jobs.retain(|(_, net_id, _)| !already_connected(board, *net_id));
     }
 
-    for (name, net_id, points) in nets {
-        let mut net_blocked = blocked.clone();
-        // Same-net copper and pads are always usable.
-        for fp in &board.footprints {
-            for pad in fp.pads.iter().filter(|p| p.net_id == net_id) {
-                grid.unpaint_rect(
-                    &mut net_blocked,
-                    pad_rect(pad, fp.rot),
-                    &pad_layer_indices(pad, &layers),
-                    (TRACK_MM + CLEARANCE_MM) / 2.0,
-                );
-            }
-        }
-        for seg in board.segments.iter().filter(|s| s.net_id == net_id) {
-            let layer_index = layers
-                .iter()
-                .position(|l| *l == seg.layer)
-                .unwrap_or(0) as u8;
-            grid.unpaint_segment(&mut net_blocked, seg.start, seg.end, layer_index, (TRACK_MM + CLEARANCE_MM) / 2.0);
-        }
+    let started = Instant::now();
+    let mut states: Vec<Option<JobState>> = vec![None; jobs.len()];
+    let all: HashSet<i32> = jobs.iter().map(|j| j.1).collect();
+    route_jobs(
+        board, &grid, &layers, heat.as_deref(), opts, &jobs, &all, &mut states, None,
+    )?;
+    let mut passes = 1usize;
+    let mut rips = 0usize;
+    let mut timed_out = false;
 
-        let tree = mst_edges(&points, &grid);
-        let mut routed_paths: Vec<(Path, (f64, f64), (f64, f64))> = Vec::new();
-        let mut failed: Option<((f64, f64), FailureKind, f64)> = None;
-        let mut expanded = 0usize;
+    // Bounded rip-up/retry. Each pass frees the copper around one lost net's
+    // closest reachable cell, routes that net first, then re-routes the nets
+    // that were ripped with a congestion penalty on their old cells.
+    let retry_started = Instant::now();
+    loop {
+        if passes >= opts.max_passes || opts.retry_budget_ms == 0 {
+            break;
+        }
+        if started.elapsed().as_millis() as u64 >= opts.timeout_ms {
+            timed_out = true;
+            break;
+        }
+        if retry_started.elapsed().as_millis() as u64 >= opts.retry_budget_ms {
+            break;
+        }
+        let failed_before = states
+            .iter()
+            .filter(|s| matches!(s, Some(JobState::Failed { .. })))
+            .count();
+        if failed_before == 0 {
+            break;
+        }
+        // Hardest first: a search that barely moved first, then more pins,
+        // then name, so the order is total and deterministic.
+        let mut candidates: Vec<usize> = (0..jobs.len())
+            .filter(|i| matches!(states[*i], Some(JobState::Failed { .. })))
+            .collect();
+        candidates.sort_by(|a, b| {
+            let ea = match &states[*a] {
+                Some(JobState::Failed { expanded, .. }) => *expanded,
+                _ => 0,
+            };
+            let eb = match &states[*b] {
+                Some(JobState::Failed { expanded, .. }) => *expanded,
+                _ => 0,
+            };
+            ea.cmp(&eb)
+                .then(jobs[*b].2.len().cmp(&jobs[*a].2.len()))
+                .then(jobs[*a].0.cmp(&jobs[*b].0))
+        });
+        let index = candidates[0];
+        let Some(JobState::Failed { closest_cell, .. }) = states[index].clone() else {
+            break;
+        };
 
-        for (a, b) in tree {
-            let search = grid.astar(
-                a,
-                b,
-                &net_blocked,
-                &layers,
-                heat.as_deref(),
-                opts.alpha,
-                opts.search_cap,
+        let snapshot_board = board.clone();
+        let snapshot_states = states.clone();
+        let usage = grid.usage(board, orig_segments, orig_vias, &layers);
+        let centre = grid.to_mm(closest_cell);
+        let ripped = grid.rip_near(
+            board,
+            orig_segments,
+            orig_vias,
+            centre,
+            opts.rip_radius_mm,
+            jobs[index].1,
+        );
+
+        let mut retry = HashSet::new();
+        retry.insert(jobs[index].1);
+        route_jobs(
+            board, &grid, &layers, heat.as_deref(), opts, &jobs, &retry, &mut states,
+            Some(&usage),
+        )?;
+        let ripped_set: HashSet<i32> = ripped.iter().copied().collect();
+        if !ripped_set.is_empty() {
+            route_jobs(
+                board, &grid, &layers, heat.as_deref(), opts, &jobs, &ripped_set, &mut states,
+                Some(&usage),
             )?;
-            expanded += search.expanded;
-            match search.path {
-                Some(path) => {
-                    for (x, y, layer) in &path.points {
-                        grid.paint_point(&mut net_blocked, (*x, *y, *layer));
-                    }
-                    routed_paths.push((path, a, b));
-                }
-                None => {
-                    let start_radius = pad_escape_radius(board, a);
-                    let goal_radius = pad_escape_radius(board, b);
-                    let kind = classify_failure(&search, start_radius, goal_radius);
-                    let bottleneck = grid.closest_reach(a, b, &net_blocked, &layers);
-                    failed = Some((bottleneck, kind, search.closest_h));
-                    break;
-                }
-            }
         }
+        passes += 1;
+        rips += ripped.len();
 
-        if let Some((bottleneck, failure, closest_h)) = failed {
-            report.unrouted.push(UnroutedNet {
-                net: name.clone(),
+        let failed_after = states
+            .iter()
+            .filter(|s| matches!(s, Some(JobState::Failed { .. })))
+            .count();
+        if failed_after >= failed_before {
+            board.segments.truncate(orig_segments);
+            board.vias.truncate(orig_vias);
+            *board = snapshot_board;
+            states = snapshot_states;
+            break;
+        }
+    }
+
+    // Assemble the report from the final board state.
+    let mut report = RouteReport {
+        plane_vias,
+        passes,
+        rips,
+        timed_out,
+        ..Default::default()
+    };
+    for (index, (name, net_id, _)) in jobs.iter().enumerate() {
+        match states[index].take() {
+            Some(JobState::Routed { expanded, .. }) => {
+                report.routed += 1;
+                report.attempts.push(NetAttempt {
+                    net: name.clone(),
+                    order: index,
+                    routed: true,
+                    failure: None,
+                    expanded,
+                    closest_h: 0.0,
+                });
+            }
+            Some(JobState::Failed {
                 bottleneck,
                 failure,
                 closest_h,
-            });
-            report.attempts.push(NetAttempt {
-                net: name,
-                order: report.attempts.len(),
-                routed: false,
-                failure: Some(failure),
                 expanded,
-                closest_h,
-            });
-            continue;
-        }
-
-        for (path, from, to) in routed_paths {
-            // Later nets must see copper routed in this run, not just the board
-            // as it looked before routing started. Without this, nets short.
-            grid.paint_path(&mut blocked, &path, (TRACK_MM + CLEARANCE_MM) / 2.0);
-            let (mut segs, vias, mut length) = path_to_copper(&path, net_id, &layers, grid.origin);
-            // Bridge a clamped endpoint back to the real pad centre.
-            if let (Some(first), Some(last)) = (path.points.first(), path.points.last()) {
-                if grid.to_cell(from) != (first.0, first.1) {
-                    stub(&mut segs, from, grid.to_mm((first.0, first.1)), layers[first.2 as usize], net_id, &mut length);
-                }
-                if grid.to_cell(to) != (last.0, last.1) {
-                    stub(&mut segs, grid.to_mm((last.0, last.1)), to, layers[last.2 as usize], net_id, &mut length);
-                }
+                ..
+            }) => {
+                report.unrouted.push(UnroutedNet {
+                    net: name.clone(),
+                    bottleneck,
+                    failure,
+                    closest_h,
+                });
+                report.attempts.push(NetAttempt {
+                    net: name.clone(),
+                    order: index,
+                    routed: false,
+                    failure: Some(failure),
+                    expanded,
+                    closest_h,
+                });
             }
-            board.segments.extend(segs);
-            report.vias += vias.len();
-            board.vias.extend(vias);
-            report.wirelength_mm += length;
+            None => {}
         }
-        report.routed += 1;
-        report.attempts.push(NetAttempt {
-            net: name,
-            order: report.attempts.len(),
-            routed: true,
-            failure: None,
-            expanded,
-            closest_h: 0.0,
-        });
+        let _ = net_id;
     }
+    report.vias = board.vias.len().saturating_sub(orig_vias);
+    report.wirelength_mm = board.segments[orig_segments..]
+        .iter()
+        .map(|s| ((s.end.0 - s.start.0).powi(2) + (s.end.1 - s.start.1).powi(2)).sqrt())
+        .sum();
 
     Ok(report)
+}
+
+#[derive(Debug, Clone)]
+enum JobState {
+    Routed {
+        paths: RoutedPaths,
+        expanded: usize,
+    },
+    Failed {
+        bottleneck: (f64, f64),
+        closest_cell: (i32, i32),
+        failure: FailureKind,
+        closest_h: f64,
+        expanded: usize,
+    },
+}
+
+/// Paint the board's existing copper and pads into a fresh obstacle set.
+fn build_blocked(board: &Board, grid: &Grid, layers: &[&str]) -> HashSet<(i32, i32, u8)> {
+    let mut blocked = HashSet::new();
+    for seg in &board.segments {
+        let layer_index = layers.iter().position(|l| *l == seg.layer).unwrap_or(0) as u8;
+        grid.paint_segment(
+            &mut blocked,
+            seg.start,
+            seg.end,
+            layer_index,
+            (TRACK_MM + CLEARANCE_MM) / 2.0,
+        );
+    }
+    for fp in &board.footprints {
+        for pad in &fp.pads {
+            grid.paint_rect(
+                &mut blocked,
+                pad_rect(pad, fp.rot),
+                &pad_layer_indices(pad, layers),
+                (TRACK_MM + CLEARANCE_MM) / 2.0,
+            );
+        }
+    }
+    blocked
+}
+
+fn commit_paths(
+    board: &mut Board,
+    grid: &Grid,
+    layers: &[&str],
+    net_id: i32,
+    paths: &[RoutedPath],
+) {
+    for (path, from, to) in paths {
+        let (mut segs, vias, mut length) = path_to_copper(path, net_id, layers, grid.origin);
+        // Bridge a clamped endpoint back to the real pad centre.
+        if let (Some(first), Some(last)) = (path.points.first(), path.points.last()) {
+            if grid.to_cell(*from) != (first.0, first.1) {
+                stub(
+                    &mut segs,
+                    *from,
+                    grid.to_mm((first.0, first.1)),
+                    layers[first.2 as usize],
+                    net_id,
+                    &mut length,
+                );
+            }
+            if grid.to_cell(*to) != (last.0, last.1) {
+                stub(
+                    &mut segs,
+                    grid.to_mm((last.0, last.1)),
+                    *to,
+                    layers[last.2 as usize],
+                    net_id,
+                    &mut length,
+                );
+            }
+        }
+        board.segments.extend(segs);
+        board.vias.extend(vias);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn route_jobs(
+    board: &mut Board,
+    grid: &Grid,
+    layers: &[&str],
+    heat: Option<&[f32]>,
+    opts: &RouteOptions,
+    jobs: &[NetJob],
+    selected: &HashSet<i32>,
+    states: &mut [Option<JobState>],
+    penalty: Option<&[f32]>,
+) -> Result<()> {
+    let mut blocked = build_blocked(board, grid, layers);
+    for (index, job) in jobs.iter().enumerate() {
+        if !selected.contains(&job.1) {
+            continue;
+        }
+        let state = route_job(board, grid, &blocked, layers, heat, opts, penalty, job)?;
+        if let JobState::Routed { paths, .. } = &state {
+            for (path, _, _) in paths {
+                grid.paint_path(&mut blocked, path, (TRACK_MM + CLEARANCE_MM) / 2.0);
+            }
+            commit_paths(board, grid, layers, job.1, paths);
+        }
+        states[index] = Some(state);
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn route_job(
+    board: &Board,
+    grid: &Grid,
+    blocked: &HashSet<(i32, i32, u8)>,
+    layers: &[&str],
+    heat: Option<&[f32]>,
+    opts: &RouteOptions,
+    penalty: Option<&[f32]>,
+    job: &NetJob,
+) -> Result<JobState> {
+    let (_, net_id, points) = job;
+    let mut net_blocked = blocked.clone();
+    // Same-net copper and pads are always usable.
+    for fp in &board.footprints {
+        for pad in fp.pads.iter().filter(|p| p.net_id == *net_id) {
+            grid.unpaint_rect(
+                &mut net_blocked,
+                pad_rect(pad, fp.rot),
+                &pad_layer_indices(pad, layers),
+                (TRACK_MM + CLEARANCE_MM) / 2.0,
+            );
+        }
+    }
+    for seg in board.segments.iter().filter(|s| s.net_id == *net_id) {
+        let layer_index = layers.iter().position(|l| *l == seg.layer).unwrap_or(0) as u8;
+        grid.unpaint_segment(
+            &mut net_blocked,
+            seg.start,
+            seg.end,
+            layer_index,
+            (TRACK_MM + CLEARANCE_MM) / 2.0,
+        );
+    }
+
+    let tree = mst_edges(points, grid);
+    let mut routed_paths: RoutedPaths = Vec::new();
+    let mut expanded = 0usize;
+    for (a, b) in tree {
+        let search = grid.astar(
+            a,
+            b,
+            &net_blocked,
+            layers,
+            heat,
+            opts.alpha,
+            opts.search_cap,
+            penalty,
+            opts.congestion_weight,
+        )?;
+        expanded += search.expanded;
+        match search.path {
+            Some(path) => {
+                for (x, y, layer) in &path.points {
+                    grid.paint_point(&mut net_blocked, (*x, *y, *layer));
+                }
+                routed_paths.push((path, a, b));
+            }
+            None => {
+                let start_radius = pad_escape_radius(board, a);
+                let goal_radius = pad_escape_radius(board, b);
+                let failure = classify_failure(&search, start_radius, goal_radius);
+                return Ok(JobState::Failed {
+                    bottleneck: grid.closest_reach(a, b, &net_blocked, layers),
+                    closest_cell: search.closest_cell,
+                    failure,
+                    closest_h: search.closest_h,
+                    expanded,
+                });
+            }
+        }
+    }
+    Ok(JobState::Routed {
+        paths: routed_paths,
+        expanded,
+    })
+}
+
+/// Distance from `p` to the segment `a`-`b`, in millimetres.
+fn point_segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 <= 1e-12 {
+        0.0
+    } else {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
+    };
+    let x = a.0 + t * dx;
+    let y = a.1 + t * dy;
+    ((p.0 - x).powi(2) + (p.1 - y).powi(2)).sqrt()
 }
 
 /// Add a short copper bridge from a pad to the nearest routable grid cell.
@@ -467,6 +729,7 @@ struct Search {
     path: Option<Path>,
     expanded: usize,
     closest_h: f64,
+    closest_cell: (i32, i32),
     /// Farthest expanded cell from the start, in millimetres.
     reach_mm: f64,
     hit_cap: bool,
@@ -623,6 +886,86 @@ impl Grid {
         });
     }
 
+    fn index(&self, x: i32, y: i32, layer: u8) -> usize {
+        ((y as usize * self.w as usize) + x as usize) * 4 + layer as usize
+    }
+
+    /// Cells used by copper added in this call, for the retry penalty.
+    fn usage(&self, board: &Board, from_seg: usize, from_via: usize, layers: &[&str]) -> Vec<f32> {
+        let mut usage = vec![0.0f32; self.w as usize * self.h as usize * 4];
+        for seg in &board.segments[from_seg..] {
+            let layer = layers.iter().position(|l| *l == seg.layer).unwrap_or(0) as u8;
+            self.for_each_segment_cell(seg.start, seg.end, (TRACK_MM + CLEARANCE_MM) / 2.0, |x, y| {
+                if self.inside((x, y)) {
+                    usage[self.index(x, y, layer)] = 1.0;
+                }
+            });
+        }
+        for via in &board.vias[from_via..] {
+            let (x, y) = self.to_cell(via.at);
+            if self.inside((x, y)) {
+                for layer in 0..layers.len() as u8 {
+                    usage[self.index(x, y, layer)] = 1.0;
+                }
+            }
+        }
+        usage
+    }
+
+    /// Rip copper added in this call near `centre`, keeping `keep_net` intact.
+    fn rip_near(
+        &self,
+        board: &mut Board,
+        from_seg: usize,
+        from_via: usize,
+        centre: (f64, f64),
+        radius: f64,
+        keep_net: i32,
+    ) -> Vec<i32> {
+        let mut distance: HashMap<i32, f64> = HashMap::new();
+        for seg in &board.segments[from_seg..] {
+            if seg.net_id == keep_net {
+                continue;
+            }
+            let d = point_segment_distance(centre, seg.start, seg.end);
+            distance
+                .entry(seg.net_id)
+                .and_modify(|best| *best = best.min(d))
+                .or_insert(d);
+        }
+        for via in &board.vias[from_via..] {
+            if via.net_id == keep_net {
+                continue;
+            }
+            let d = ((via.at.0 - centre.0).powi(2) + (via.at.1 - centre.1).powi(2)).sqrt();
+            distance
+                .entry(via.net_id)
+                .and_modify(|best| *best = best.min(d))
+                .or_insert(d);
+        }
+        let mut ranked: Vec<(f64, i32)> = distance.into_iter().map(|(net, d)| (d, net)).collect();
+        ranked.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal).then(a.1.cmp(&b.1)));
+        let mut nets: HashSet<i32> = ranked
+            .iter()
+            .filter(|(d, _)| *d <= radius)
+            .take(MAX_RIP_NETS)
+            .map(|(_, net)| *net)
+            .collect();
+        if nets.is_empty() {
+            nets = ranked.iter().take(MAX_RIP_NETS).map(|(_, net)| *net).collect();
+        }
+        let mut ripped: Vec<i32> = nets.iter().copied().collect();
+        ripped.sort_unstable();
+        if ripped.is_empty() {
+            return ripped;
+        }
+        let tail: Vec<Segment> = board.segments.drain(from_seg..).filter(|s| !nets.contains(&s.net_id)).collect();
+        board.segments.extend(tail);
+        let tail: Vec<Via> = board.vias.drain(from_via..).filter(|v| !nets.contains(&v.net_id)).collect();
+        board.vias.extend(tail);
+        ripped
+    }
+
     /// Paint a routed path and its clearance into a running obstacle set.
     fn paint_path(&self, blocked: &mut HashSet<(i32, i32, u8)>, path: &Path, inflate: f64) {
         let radius = (inflate / GRID_MM).ceil() as i32;
@@ -686,6 +1029,8 @@ impl Grid {
         heat: Option<&[f32]>,
         alpha: f64,
         search_cap: usize,
+        penalty: Option<&[f32]>,
+        congestion_weight: f64,
     ) -> Result<Search> {
         // Pads can sit inside the edge-clearance inset that trims the routing
         // grid. Clamp them to the nearest routable cell and bridge the gap with
@@ -717,6 +1062,7 @@ impl Grid {
         let mut came: HashMap<Key, Key> = HashMap::new();
         let mut expanded = 0usize;
         let mut closest_h = f64::INFINITY;
+        let mut closest_cell = start_cell;
         let mut reach_mm = 0.0f64;
         let start_key: Key = (start_cell.0, start_cell.1, 0, 8);
         g.insert(start_key, 0.0);
@@ -747,6 +1093,7 @@ impl Grid {
                     path: None,
                     expanded,
                     closest_h,
+                    closest_cell,
                     reach_mm,
                     hit_cap: true,
                 });
@@ -754,6 +1101,7 @@ impl Grid {
             let h = self.heuristic((key.0, key.1), goal_cell);
             if h < closest_h {
                 closest_h = h;
+                closest_cell = (key.0, key.1);
             }
             let dx = (key.0 - start_cell.0) as f64;
             let dy = (key.1 - start_cell.1) as f64;
@@ -775,6 +1123,7 @@ impl Grid {
                     }),
                     expanded,
                     closest_h: 0.0,
+                    closest_cell: goal_cell,
                     reach_mm,
                     hit_cap: false,
                 });
@@ -820,6 +1169,9 @@ impl Grid {
                     let (px, py) = self.heat_pixel((nx, ny));
                     step_cost += alpha * heat[py * crate::raster::GRID_SIZE + px] as f64;
                 }
+                if let Some(penalty) = penalty {
+                    step_cost += congestion_weight * penalty[self.index(nx, ny, key.2)] as f64;
+                }
                 let next: Key = (nx, ny, key.2, dir_index as u8);
                 let cost = current_g + step_cost;
                 if g.get(&next).map_or(true, |v| cost < *v) {
@@ -837,6 +1189,7 @@ impl Grid {
             path: None,
             expanded,
             closest_h,
+            closest_cell,
             reach_mm,
             hit_cap: false,
         })
@@ -960,7 +1313,27 @@ pub fn path_to_copper(
 
 #[cfg(test)]
 mod tests {
-    use super::is_plane_net;
+    use super::{is_plane_net, Grid};
+
+    #[test]
+    fn rip_near_removes_only_nearby_added_copper() {
+        use crate::pcb::model::{Board, Rect, Segment};
+        let mut board = Board {
+            outline: Some(Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0 }),
+            ..Board::default()
+        };
+        board.segments.extend([
+            Segment { start: (5.0, 10.0), end: (7.0, 10.0), width: 0.2, layer: "F.Cu".into(), net_id: 1 },
+            Segment { start: (6.0, 9.0), end: (6.0, 11.0), width: 0.2, layer: "F.Cu".into(), net_id: 2 },
+            Segment { start: (15.0, 10.0), end: (17.0, 10.0), width: 0.2, layer: "F.Cu".into(), net_id: 3 },
+        ]);
+        let grid = Grid::new(board.outline.unwrap()).unwrap();
+        let ripped = grid.rip_near(&mut board, 0, 0, (6.0, 10.0), 1.5, 1);
+        assert_eq!(ripped, vec![2]);
+        assert_eq!(board.segments.len(), 2);
+        assert!(board.segments.iter().any(|s| s.net_id == 1));
+        assert!(board.segments.iter().any(|s| s.net_id == 3));
+    }
 
     #[test]
     fn plane_names_are_normalised() {

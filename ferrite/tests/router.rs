@@ -269,6 +269,70 @@ fn search_cap_bounds_pathological_searches() {
     assert_eq!(report.unrouted[0].failure, FailureKind::SearchCap);
 }
 
+/// One routable net and one net whose only route is walled off.
+fn mixed_board() -> Board {
+    let mut b = small_board();
+    b.nets.push(Net { id: 2, name: "XNET".into() });
+    b.nets.push(Net { id: 9, name: "WALL".into() });
+    b.footprints.push(Footprint { reference: "X1".into(), at: (4.0, 2.0), rot: 0.0, pads: vec![pad("1", 2, (4.0, 2.0))], courtyard: None });
+    b.footprints.push(Footprint { reference: "X2".into(), at: (12.0, 2.0), rot: 0.0, pads: vec![pad("1", 2, (12.0, 2.0))], courtyard: None });
+    for layer in ["F.Cu", "B.Cu"] {
+        b.segments.push(Segment { start: (8.0, 0.3), end: (8.0, 4.2), width: 0.3, layer: layer.into(), net_id: 9 });
+        b.segments.push(Segment { start: (8.0, 4.2), end: (13.0, 4.2), width: 0.3, layer: layer.into(), net_id: 9 });
+        b.segments.push(Segment { start: (13.0, 4.2), end: (13.0, 0.3), width: 0.3, layer: layer.into(), net_id: 9 });
+    }
+    b
+}
+
+#[test]
+fn retry_runs_and_restores_when_it_cannot_improve() {
+    let mut b = mixed_board();
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert!(report.passes >= 2, "{report:?}");
+    assert_eq!(report.unrouted.len(), 1, "{report:?}");
+    assert_eq!(report.unrouted[0].net, "XNET");
+}
+
+#[test]
+fn zero_retry_budget_keeps_first_pass_result() {
+    let mut b = mixed_board();
+    let mut o = opts();
+    o.retry_budget_ms = 0;
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(report.passes, 1);
+    assert_eq!(report.rips, 0);
+    assert_eq!(report.unrouted.len(), 1);
+    assert!(!report.timed_out);
+}
+
+#[test]
+fn timeout_returns_best_known_copper() {
+    let mut b = mixed_board();
+    let mut o = opts();
+    o.timeout_ms = 0;
+    let report = route(&mut b, &o, None).unwrap();
+    assert!(report.timed_out);
+    assert_eq!(report.unrouted.len(), 1);
+    assert!(!b.segments.is_empty(), "copper routed before the deadline is kept");
+}
+
+#[test]
+fn retry_is_deterministic_and_never_rips_pre_existing_copper() {
+    let mut a = mixed_board();
+    let mut o = opts();
+    o.incremental = true;
+    let pre: Vec<Segment> = a.segments.clone();
+    let before = pre.len();
+    let r1 = route(&mut a, &o, None).unwrap();
+    let mut c = mixed_board();
+    let r2 = route(&mut c, &o, None).unwrap();
+    assert_eq!(a.segments[..before], pre[..], "pre-existing copper must be unchanged");
+    assert_eq!(r1.passes, r2.passes);
+    assert_eq!(r1.rips, r2.rips);
+    assert_eq!(a.segments, c.segments);
+    assert!(a.segments[before..].iter().all(|s| s.net_id != 9), "no foreign copper added");
+}
+
 #[test]
 fn routes_a_two_pin_net() {
     let mut b = two_pin_board();

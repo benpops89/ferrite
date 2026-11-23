@@ -162,6 +162,8 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
         let route_opts = RouteOptions {
             layers: opts.layers,
             no_ml: opts.no_ml,
+            timeout_ms: opts.timeout_ms,
+            retry_budget_ms: opts.retry_budget_ms,
             ..Default::default()
         };
         let started = Instant::now();
@@ -182,9 +184,9 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
             vias: report.vias,
             plane_vias: report.plane_vias,
             runtime_ms,
-            timed_out: false,
-            passes: 0,
-            rips: 0,
+            timed_out: report.timed_out,
+            passes: report.passes,
+            rips: report.rips,
             attempts: report.attempts,
         });
     }
