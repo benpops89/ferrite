@@ -11,3 +11,4 @@ ferrite/target/
 /sinter/boards/
 ferrite/assets/*.onnx
 *.npz
+/.worktrees/
