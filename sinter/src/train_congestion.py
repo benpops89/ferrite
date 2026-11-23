@@ -12,6 +12,7 @@ The export contract is fixed: input `board_grid` (1,3,256,256), output
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import random
 from pathlib import Path
@@ -136,11 +137,14 @@ def train(
 def export_onnx(model: nn.Module, out: Path, reference_input: np.ndarray) -> Path:
     """Export with the exact contract `ferrite`'s tract-onnx loader expects."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    model = model.eval()
+    # Export from a CPU copy: training may be on CUDA, and torch.onnx.export
+    # does not move the example input to the model's device. Deep-copying also
+    # leaves the live model usable for diagnostics on its original device.
+    export_model = copy.deepcopy(model).cpu().eval()
     example = torch.from_numpy(reference_input[:1]).float()
 
     torch.onnx.export(
-        model,
+        export_model,
         (example,),
         str(out),
         input_names=[INPUT_NAME],

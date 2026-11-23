@@ -9,4 +9,5 @@ ferrite/target/
 /sinter/data/
 /sinter/checkpoints/
 /sinter/boards/
+ferrite/assets/*.onnx
 *.npz

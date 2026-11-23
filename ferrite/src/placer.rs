@@ -264,14 +264,15 @@ fn pad_heat_score(board: &Board, heat: &[f32], outline: &Rect) -> f32 {
     for fp in &board.footprints {
         for pad in &fp.pads {
             let (px, py) = (offset.0 + scale * pad.pos.0, offset.1 + scale * pad.pos.1);
-            if px < 0.0 || py < 0.0 {
+            // Off-board pads are the worst possible outcome, not a free pass.
+            // Skipping them would reward the prior for pushing footprints out.
+            if px < 0.0 || py < 0.0 || px >= grid as f64 || py >= grid as f64 {
+                total += 1.0;
+                count += 1;
                 continue;
             }
-            let (px, py) = (px as usize, py as usize);
-            if px < grid && py < grid {
-                total += heat[py * grid + px];
-                count += 1;
-            }
+            total += heat[py as usize * grid + px as usize];
+            count += 1;
         }
     }
     if count == 0 {
@@ -296,7 +297,24 @@ fn snap(v: f64) -> f64 {
 }
 
 fn penalty(boxes: &[Rect], outline: &Rect) -> f64 {
-    (count_overlaps(boxes) as f64) * 10.0 + count_edge_overflow(boxes, outline) as f64
+    (count_overlaps(boxes) as f64) * 10.0 + edge_overflow_mm(boxes, outline)
+}
+
+/// Total distance every box crosses the outline, in millimetres.
+///
+/// A count alone is flat: once a footprint is barely outside, moving it a
+/// quarter of a metre further costs nothing, which the annealer exploits.
+fn edge_overflow_mm(boxes: &[Rect], outline: &Rect) -> f64 {
+    boxes
+        .iter()
+        .map(|b| {
+            let left = (outline.x - b.x).max(0.0);
+            let top = (outline.y - b.y).max(0.0);
+            let right = (b.x + b.w - (outline.x + outline.w)).max(0.0);
+            let bottom = (b.y + b.h - (outline.y + outline.h)).max(0.0);
+            left + top + right + bottom
+        })
+        .sum()
 }
 
 fn count_overlaps(boxes: &[Rect]) -> usize {
@@ -353,4 +371,78 @@ fn hpwl(board: &Board) -> f64 {
         total += (max_x - min_x) + (max_y - min_y);
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pcb::model::Pad;
+
+    #[test]
+    fn pads_outside_the_board_score_as_hot_not_free() {
+        // A pad mapped outside the 256x256 grid is off the board. Skipping it
+        // makes moving a footprint arbitrarily far outside cheaper than keeping
+        // it on-board, which lets the density prior game its own score.
+        let board = Board {
+            footprints: vec![Footprint {
+                reference: "U1".into(),
+                at: (1000.0, 1000.0),
+                rot: 0.0,
+                pads: vec![Pad {
+                    number: "1".into(),
+                    net_id: 1,
+                    pos: (1000.0, 1000.0),
+                    offset: (0.0, 0.0),
+                    size: (0.5, 0.5),
+                    layers: vec!["F.Cu".into()],
+                }],
+                courtyard: None,
+            }],
+            ..Board::default()
+        };
+        let outline = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 50.0,
+            h: 40.0,
+        };
+        let heat = vec![0.0f32; crate::raster::GRID_SIZE * crate::raster::GRID_SIZE];
+
+        let score = pad_heat_score(&board, &heat, &outline);
+        assert_eq!(
+            score, 1.0,
+            "off-board pads must be maximally hot, not skipped"
+        );
+    }
+
+    #[test]
+    fn edge_penalty_grows_with_distance_outside() {
+        // A flat count per footprint makes 250 mm outside cost the same as
+        // 1 mm outside, so the annealer can park parts arbitrarily far away.
+        let outline = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 50.0,
+            h: 40.0,
+        };
+        let near = Rect {
+            x: -1.0,
+            y: 10.0,
+            w: 2.0,
+            h: 2.0,
+        };
+        let far = Rect {
+            x: -250.0,
+            y: 10.0,
+            w: 2.0,
+            h: 2.0,
+        };
+
+        let near_penalty = penalty(&[near], &outline);
+        let far_penalty = penalty(&[far], &outline);
+        assert!(
+            far_penalty > near_penalty + 100.0,
+            "far overflow {far_penalty} must cost much more than near overflow {near_penalty}"
+        );
+    }
 }

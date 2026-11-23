@@ -80,6 +80,22 @@ scp user@gpu-server:~/ferrite-sinter/checkpoints/diagnostics.png ./
 Run it in `tmux`; 40 epochs on a few thousand 256x256 samples is a coffee break,
 not an overnight job.
 
+### GPU driver notes
+
+`.python-version` pins Python 3.14: `uv sync` otherwise picks 3.15, for which
+`onnxruntime` has no wheel yet.
+
+The lock resolves a CUDA 13 build of torch. On a driver that only supports
+CUDA 12.x (for example 575.x / CUDA 12.9), replace it inside the remote venv:
+
+```bash
+uv pip install --python .venv/bin/python \
+  --index-url https://download.pytorch.org/whl/cu128 torch==2.9.1
+```
+
+`.venv/bin/python -c 'import torch; print(torch.cuda.is_available())'` must
+print `True` before starting a run.
+
 ## Wiring the model into ferrite
 
 ```bash

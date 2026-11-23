@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -105,6 +106,20 @@ def test_same_seed_is_deterministic(tmp_path):
     train(data=data, epochs=1, batch_size=2, out=a, seed=3, plot_out=None)
     train(data=data, epochs=1, batch_size=2, out=b, seed=3, plot_out=None)
     assert a.stat().st_size == b.stat().st_size
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA device")
+def test_export_accepts_a_cuda_resident_model(tmp_path):
+    """Training runs on CUDA; export must not assume the model is on CPU."""
+    from model import CongestionUNet
+
+    model = CongestionUNet().to("cuda")
+    x = np.random.default_rng(5).random((1, 3, GRID, GRID), dtype=np.float32)
+    out = export_onnx(model, tmp_path / "cuda.onnx", x)
+
+    assert out.exists()
+    # Exporting must not leave the live training model on a different device.
+    assert next(model.parameters()).is_cuda
 
 
 def test_onnx_matches_pytorch_logits_within_1e4(tmp_path):
