@@ -1,7 +1,11 @@
 //! `ferrite export-dataset`: rasterize real boards into `.npz` training tensors.
 
-use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+
+use ndarray::Axis;
 
 use crate::error::{Error, Result};
 use crate::pcb::model::parse_board;
@@ -39,9 +43,10 @@ pub fn export_dataset(
     boards.sort();
 
     let mut report = DatasetReport::default();
+    let mut seen_sources: HashMap<u64, PathBuf> = HashMap::new();
     for path in boards {
         report.visited += 1;
-        match export_one(&path, out_dir, layers) {
+        match export_one(&path, out_dir, layers, &mut seen_sources) {
             Ok(Outcome::Exported(written)) => {
                 report.boards += 1;
                 report.files.push(written);
@@ -81,13 +86,28 @@ enum Outcome {
     Skipped(&'static str),
 }
 
+/// A stable, dependency-free content hash for source-board deduplication.
+fn source_hash(bytes: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
 /// Returns a counted skip reason when filtered out, `Err` when unusable.
 fn export_one(
     path: &Path,
     out_dir: &Path,
     layers: LayerFilter,
+    seen_sources: &mut HashMap<u64, PathBuf>,
 ) -> std::result::Result<Outcome, (String, String)> {
-    let text = std::fs::read_to_string(path)
+    let bytes = std::fs::read(path)
+        .map_err(|e| ("unreadable".to_string(), e.to_string()))?;
+    let hash = source_hash(&bytes);
+    if seen_sources.contains_key(&hash) {
+        return Ok(Outcome::Skipped("duplicate-source"));
+    }
+    seen_sources.insert(hash, path.to_path_buf());
+    let text = String::from_utf8(bytes)
         .map_err(|e| ("unreadable".to_string(), e.to_string()))?;
     let forms = sexp::parse(&text).map_err(|e| ("unparseable".to_string(), e.to_string()))?;
     let board = parse_board(&forms).map_err(|e| ("unparseable".to_string(), e.to_string()))?;
@@ -113,6 +133,11 @@ fn export_one(
     }
 
     let x = board_to_input(&board).map_err(|e| ("rasterize:no-outline".to_string(), e.to_string()))?;
+    // A sample with no pad signal cannot teach a placement prior; it is a
+    // symptom of an unsupported source format or an off-board placement.
+    if !x.index_axis(Axis(0), 0).iter().any(|v| *v > 0.0) {
+        return Ok(Outcome::Skipped("no-pad-signal"));
+    }
     let y = board_to_target(&board).map_err(|e| ("rasterize:no-outline".to_string(), e.to_string()))?;
 
     let name = path

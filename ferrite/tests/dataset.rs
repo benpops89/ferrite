@@ -45,3 +45,39 @@ fn report_counts_every_board_visited() {
     assert_eq!(report.visited, 2);
     assert_eq!(report.boards + report.skipped.values().sum::<usize>(), report.visited);
 }
+
+fn write_board(path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn identical_source_boards_export_once() {
+    let dir = tmp("dupe-in");
+    let out = tmp("dupe-out");
+    let text = std::fs::read_to_string("tests/fixtures/boards/routed.kicad_pcb").unwrap();
+    write_board(&dir.join("a.kicad_pcb"), &text);
+    write_board(&dir.join("b.kicad_pcb"), &text);
+
+    let report = export_dataset(&dir, &out, LayerFilter::Any).unwrap();
+
+    assert_eq!(report.boards, 1, "{report:?}");
+    assert_eq!(report.skipped.get("duplicate-source").copied(), Some(1));
+    assert!(out.join("a.npz").exists());
+    assert!(!out.join("b.npz").exists());
+}
+
+#[test]
+fn board_without_a_pad_signal_is_skipped() {
+    let dir = tmp("nopad-in");
+    let out = tmp("nopad-out");
+    let text = std::fs::read_to_string("tests/fixtures/boards/routed.kicad_pcb")
+        .unwrap()
+        .replace("(at 50 40 90)", "(at -100 -100 0)");
+    write_board(&dir.join("offboard.kicad_pcb"), &text);
+
+    let report = export_dataset(&dir, &out, LayerFilter::Any).unwrap();
+
+    assert_eq!(report.boards, 0, "{report:?}");
+    assert_eq!(report.skipped.get("no-pad-signal").copied(), Some(1));
+    assert!(!out.join("offboard.npz").exists());
+}
