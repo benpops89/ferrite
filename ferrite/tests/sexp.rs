@@ -37,3 +37,19 @@ fn atoms_preserve_spelling() {
     assert!(matches!(&forms[0], Node::List(items) if items.len() == 2));
     assert_eq!(forms[0].arg_atom(0), Some("20240108"));
 }
+
+#[test]
+fn parses_a_large_quoted_atom_in_linear_time() {
+    // A real board can carry a megabyte of quoted strings. Re-validating the
+    // remaining file for every character makes export quadratic and stalls it.
+    let text = format!("(value \"{}\")", "a".repeat(128 * 1024));
+    let started = std::time::Instant::now();
+    let forms = sexp::parse(&text).unwrap();
+    let elapsed = started.elapsed();
+
+    assert_eq!(forms[0].arg_atom(0).unwrap().len(), 128 * 1024);
+    assert!(
+        elapsed < std::time::Duration::from_millis(250),
+        "parsing a 128 KiB quoted atom took {elapsed:?}"
+    );
+}

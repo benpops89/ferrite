@@ -211,17 +211,37 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                 }
                 Some(_) => {
-                    let rest = std::str::from_utf8(&self.bytes[self.pos..])
-                        .map_err(|e| Error::msg(format!("invalid UTF-8: {e}")))?;
-                    let ch = rest
-                        .chars()
-                        .next()
-                        .ok_or_else(|| Error::msg("unexpected end of string"))?;
-                    out.push(ch);
-                    self.pos += ch.len_utf8();
+                    out.push(self.parse_next_char()?);
                 }
             }
         }
+    }
+
+    /// Decode exactly one UTF-8 character from the current position.
+    ///
+    /// Validating `&bytes[pos..]` instead is quadratic: every character of a
+    /// quoted string would re-check the entire remaining file.
+    fn parse_next_char(&mut self) -> Result<char> {
+        let first = self.bytes[self.pos];
+        let len = match first {
+            0x00..=0x7f => 1,
+            0b1100_0000..=0b1101_1111 => 2,
+            0b1110_0000..=0b1110_1111 => 3,
+            0b1111_0000..=0b1111_0111 => 4,
+            _ => return Err(Error::msg(format!("invalid UTF-8 leading byte at {}", self.pos))),
+        };
+        let end = self.pos + len;
+        if end > self.bytes.len() {
+            return Err(Error::msg(format!("truncated UTF-8 at byte {}", self.pos)));
+        }
+        let chunk = std::str::from_utf8(&self.bytes[self.pos..end])
+            .map_err(|e| Error::msg(format!("invalid UTF-8: {e}")))?;
+        let ch = chunk
+            .chars()
+            .next()
+            .ok_or_else(|| Error::msg("unexpected end of string"))?;
+        self.pos = end;
+        Ok(ch)
     }
 
     fn parse_atom(&mut self) -> Result<Node> {
