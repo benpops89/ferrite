@@ -68,3 +68,16 @@ fn compiled_board_round_trips_through_the_parser() {
     let twice = sexp::to_string(&sexp::parse(&once).unwrap());
     assert_eq!(once, twice);
 }
+
+#[test]
+fn fine_pitch_design_gets_neckdown_netclass() {
+    let bin = load_bin(Path::new("parts")).unwrap();
+    let d = load_design(Path::new("tests/fixtures/board-12.json")).unwrap();
+    let compiled = compile(&d, &bin).unwrap();
+    // The RP2040 QFN is a fine-pitch footprint, so its nets land in the Fine
+    // netclass with the documented 0.15 mm neck-down rules.
+    assert!(compiled.board_text.contains("(net_class Fine"), "{}", compiled.board_text);
+    assert!(compiled.board_text.contains("(clearance 0.15)"));
+    assert!(compiled.board_text.contains("(add_net USB_DP)"));
+    assert!(compiled.board_text.contains("(net_class Default"));
+}

@@ -170,6 +170,7 @@ fn cmd_place(
 
     if let Some(out_path) = out {
         std::fs::write(out_path, pcb::sexp::to_string(&forms))?;
+        gate::ensure_project(out_path)?;
     }
 
     if json {
@@ -326,6 +327,7 @@ fn cmd_route(
 
     if let Some(out_path) = out {
         std::fs::write(out_path, pcb::sexp::to_string(&forms))?;
+        gate::ensure_project(out_path)?;
     }
 
     if json {
@@ -499,6 +501,9 @@ fn cmd_new(design: &std::path::Path, bin: &std::path::Path, out: &std::path::Pat
         }
     }
     std::fs::write(out, &compiled.board_text)?;
+    // KiCad keeps board design constraints (including the neck-down floor) in
+    // the project file, not the .kicad_pcb.
+    gate::ensure_project(out)?;
     let md_path = out.with_file_name("NETLIST.md");
     std::fs::write(&md_path, &compiled.netlist_md)?;
 

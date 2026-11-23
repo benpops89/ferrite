@@ -18,6 +18,10 @@ pub const GRID_MM: f64 = 0.1;
 pub const TRACK_MM: f64 = 0.2;
 /// Clearance used to inflate obstacles.
 pub const CLEARANCE_MM: f64 = 0.2;
+/// Neck-down track / clearance for nets that touch fine-pitch footprints.
+/// Matches the "Fine" netclass emitted by `compile`.
+pub const FINE_TRACK_MM: f64 = 0.15;
+pub const FINE_CLEARANCE_MM: f64 = 0.15;
 /// Via size / drill for generated vias. Kept at or above KiCad's default
 /// minimum of 0.5 mm diameter / 0.3 mm drill so DRC never flags them.
 pub const VIA_MM: f64 = 0.5;
@@ -30,33 +34,56 @@ pub const MAX_ITERS: usize = 15;
 /// Copper must stay at least this far inside Edge.Cuts.
 pub const EDGE_CLEARANCE_MM: f64 = 0.3;
 
-/// Keep-out around an existing track's centreline. A new track is 0.2 mm wide,
-/// so its centreline must sit `TRACK/2 + CLEARANCE + TRACK/2` away from the
-/// other centreline for 0.2 mm of edge-to-edge clearance.
-fn track_inflation() -> f64 {
-    TRACK_MM + CLEARANCE_MM
+/// Track width for a net.
+fn track_width(net_id: i32, fine: &HashSet<i32>) -> f64 {
+    if fine.contains(&net_id) {
+        FINE_TRACK_MM
+    } else {
+        TRACK_MM
+    }
 }
 
-/// Keep-out around a pad's copper edge: the new track's half-width plus the
-/// required edge-to-edge clearance.
-fn pad_inflation() -> f64 {
-    CLEARANCE_MM + TRACK_MM / 2.0
+/// Clearance between two nets. Fine-vs-Fine uses the documented 0.15 mm
+/// neck-down; every other pair keeps the 0.2 mm hobbyist rule. This mirrors
+/// KiCad's "max of the two netclass clearances" resolution.
+fn clearance_between(a: i32, b: i32, fine: &HashSet<i32>) -> f64 {
+    if fine.contains(&a) && fine.contains(&b) {
+        FINE_CLEARANCE_MM
+    } else {
+        CLEARANCE_MM
+    }
 }
 
-/// Keep-out around a via's centre for a new track's centreline: the via's
-/// radius, the required clearance, and the new track's half-width.
-fn via_inflation() -> f64 {
-    VIA_MM / 2.0 + CLEARANCE_MM + TRACK_MM / 2.0
+/// Keep-out around a foreign track's centreline for a new track on `net_id`.
+fn track_keepout(net_id: i32, foreign_net: i32, foreign_width: f64, fine: &HashSet<i32>) -> f64 {
+    clearance_between(net_id, foreign_net, fine) + track_width(net_id, fine) / 2.0 + foreign_width / 2.0
 }
 
-/// Keep-out around a pad's copper edge for a new via's centre.
-fn via_pad_inflation() -> f64 {
-    VIA_MM / 2.0 + CLEARANCE_MM
+/// Keep-out around a foreign pad's copper edge for a new track on `net_id`.
+fn pad_keepout(net_id: i32, foreign_net: i32, fine: &HashSet<i32>) -> f64 {
+    clearance_between(net_id, foreign_net, fine) + track_width(net_id, fine) / 2.0
 }
 
-/// Centre-to-centre keep-out between two vias.
-fn via_via_inflation() -> f64 {
-    VIA_MM + CLEARANCE_MM
+/// Keep-out around a foreign via's centre for a new track on `net_id`.
+fn track_to_via_keepout(net_id: i32, foreign_net: i32, foreign_size: f64, fine: &HashSet<i32>) -> f64 {
+    clearance_between(net_id, foreign_net, fine)
+        + track_width(net_id, fine) / 2.0
+        + foreign_size / 2.0
+}
+
+/// Keep-out around a foreign track's centreline for a new via on `net_id`.
+fn via_to_track_keepout(net_id: i32, foreign_net: i32, foreign_width: f64, fine: &HashSet<i32>) -> f64 {
+    clearance_between(net_id, foreign_net, fine) + VIA_MM / 2.0 + foreign_width / 2.0
+}
+
+/// Keep-out around a foreign pad's edge for a new via on `net_id`.
+fn via_pad_keepout(net_id: i32, foreign_net: i32, fine: &HashSet<i32>) -> f64 {
+    clearance_between(net_id, foreign_net, fine) + VIA_MM / 2.0
+}
+
+/// Centre-to-centre keep-out between a new via and a foreign via.
+fn via_via_keepout(net_id: i32, foreign_net: i32, foreign_size: f64, fine: &HashSet<i32>) -> f64 {
+    clearance_between(net_id, foreign_net, fine) + VIA_MM / 2.0 + foreign_size / 2.0
 }
 
 /// A* search state: cell x, cell y, layer index, incoming heading (8 = none).
@@ -198,7 +225,13 @@ fn point_rect_distance(p: (f64, f64), rect: Rect) -> f64 {
 /// committed before routing, makes every other net see the lane as occupied.
 /// Only pads whose narrow side is <= 0.22 mm are fanned out; coarser pads have
 /// room, and fanning them all would just add congestion.
-fn fanout_fine_pads(board: &mut Board, grid: &Grid, layers: &[&str], jobs: &mut [NetJob]) {
+fn fanout_fine_pads(
+    board: &mut Board,
+    grid: &Grid,
+    layers: &[&str],
+    jobs: &mut [NetJob],
+    fine: &HashSet<i32>,
+) {
     let mut stubs: Vec<Segment> = Vec::new();
     for job in jobs.iter_mut() {
         let net_id = job.1;
@@ -240,14 +273,20 @@ fn fanout_fine_pads(board: &mut Board, grid: &Grid, layers: &[&str], jobs: &mut 
                     continue;
                 }
                 let end = grid.to_mm(cell);
-                if !stub_is_clear(board, &stubs, *p, end, net_id) {
+                if !stub_is_clear(board, &stubs, *p, end, net_id, fine) {
                     continue;
                 }
                 chosen = Some(end);
                 break;
             }
             let Some(end) = chosen else { continue };
-            stubs.push(Segment { start: *p, end, width: TRACK_MM, layer, net_id });
+            stubs.push(Segment {
+                start: *p,
+                end,
+                width: track_width(net_id, fine),
+                layer,
+                net_id,
+            });
             *p = end;
         }
     }
@@ -269,6 +308,7 @@ fn stub_is_clear(
     start: (f64, f64),
     end: (f64, f64),
     net_id: i32,
+    fine: &HashSet<i32>,
 ) -> bool {
     // 1e-3 mm absorbs floating-point noise between exactly-parallel lanes
     // without allowing a physically meaningful clearance loss.
@@ -282,7 +322,9 @@ fn stub_is_clear(
                 if pad.net_id == net_id {
                     continue;
                 }
-                if point_rect_distance(p, pad_rect(pad, fp.rot)) < pad_inflation() - EPS {
+                if point_rect_distance(p, pad_rect(pad, fp.rot))
+                    < pad_keepout(net_id, pad.net_id, fine) - EPS
+                {
                     return false;
                 }
             }
@@ -291,7 +333,9 @@ fn stub_is_clear(
             if seg.net_id == net_id {
                 continue;
             }
-            if point_segment_distance(p, seg.start, seg.end) < track_inflation() - EPS {
+            if point_segment_distance(p, seg.start, seg.end)
+                < track_keepout(net_id, seg.net_id, seg.width, fine) - EPS
+            {
                 return false;
             }
         }
@@ -310,6 +354,7 @@ pub fn route(
 
     let grid = Grid::new(outline)?;
     let layers = layer_names(opts.layers);
+    let fine = crate::pcb::model::fine_net_ids(board);
     let mut plane_nets: HashSet<i32> = HashSet::new();
     let vias_before_fanout = board.vias.len();
 
@@ -388,7 +433,7 @@ pub fn route(
     // Reserve fine-pitch pad escapes before any net claims them. The stubs are
     // not rippable: a retry must not free a pad's only way out.
     if !opts.incremental {
-        fanout_fine_pads(board, &grid, &layers, &mut jobs);
+        fanout_fine_pads(board, &grid, &layers, &mut jobs, &fine);
     }
     // Only copper added by this call may be ripped.
     let orig_segments = board.segments.len();
@@ -398,7 +443,7 @@ pub fn route(
     let mut states: Vec<Option<JobState>> = vec![None; jobs.len()];
     let all: HashSet<i32> = jobs.iter().map(|j| j.1).collect();
     route_jobs(
-        board, &grid, &layers, heat.as_deref(), opts, &jobs, &all, &mut states, None,
+        board, &grid, &layers, &fine, heat.as_deref(), opts, &jobs, &all, &mut states, None,
     )?;
     let mut passes = 1usize;
     let mut rips = 0usize;
@@ -465,13 +510,13 @@ pub fn route(
         let mut retry = HashSet::new();
         retry.insert(jobs[index].1);
         route_jobs(
-            board, &grid, &layers, heat.as_deref(), opts, &jobs, &retry, &mut states,
+            board, &grid, &layers, &fine, heat.as_deref(), opts, &jobs, &retry, &mut states,
             Some(&usage),
         )?;
         let ripped_set: HashSet<i32> = ripped.iter().copied().collect();
         if !ripped_set.is_empty() {
             route_jobs(
-                board, &grid, &layers, heat.as_deref(), opts, &jobs, &ripped_set, &mut states,
+                board, &grid, &layers, &fine, heat.as_deref(), opts, &jobs, &ripped_set, &mut states,
                 Some(&usage),
             )?;
         }
@@ -573,9 +618,10 @@ fn build_blocked(
     board: &Board,
     grid: &Grid,
     layers: &[&str],
-    exclude_net: Option<i32>,
+    net_id: i32,
+    fine: &HashSet<i32>,
 ) -> HashSet<(i32, i32, u8)> {
-    let keep = |net_id: i32| exclude_net != Some(net_id);
+    let keep = |foreign: i32| foreign != net_id;
     let mut blocked = HashSet::new();
     for seg in board.segments.iter().filter(|s| keep(s.net_id)) {
         let layer_index = layers.iter().position(|l| *l == seg.layer).unwrap_or(0) as u8;
@@ -584,7 +630,7 @@ fn build_blocked(
             seg.start,
             seg.end,
             layer_index,
-            track_inflation(),
+            track_keepout(net_id, seg.net_id, seg.width, fine),
         );
     }
     for fp in &board.footprints {
@@ -593,7 +639,7 @@ fn build_blocked(
                 &mut blocked,
                 pad_rect(pad, fp.rot),
                 &pad_layer_indices(pad, layers),
-                pad_inflation(),
+                pad_keepout(net_id, pad.net_id, fine),
             );
         }
     }
@@ -604,7 +650,7 @@ fn build_blocked(
             &mut blocked,
             Rect { x: via.at.0, y: via.at.1, w: 0.0, h: 0.0 },
             &copper_layers,
-            via_inflation(),
+            track_to_via_keepout(net_id, via.net_id, via.size, fine),
         );
     }
     blocked
@@ -619,6 +665,7 @@ fn build_via_blocked(
     board: &Board,
     grid: &Grid,
     net_id: i32,
+    fine: &HashSet<i32>,
 ) -> HashSet<(i32, i32)> {
     let mut blocked = HashSet::new();
     for fp in &board.footprints {
@@ -629,7 +676,7 @@ fn build_via_blocked(
             grid.paint_rect_cells(
                 &mut blocked,
                 pad_rect(pad, fp.rot),
-                via_pad_inflation(),
+                via_pad_keepout(net_id, pad.net_id, fine),
             );
         }
     }
@@ -637,7 +684,12 @@ fn build_via_blocked(
         if seg.net_id == net_id {
             continue;
         }
-        grid.paint_segment_cells(&mut blocked, seg.start, seg.end, via_inflation());
+        grid.paint_segment_cells(
+            &mut blocked,
+            seg.start,
+            seg.end,
+            via_to_track_keepout(net_id, seg.net_id, seg.width, fine),
+        );
     }
     for via in &board.vias {
         if via.net_id == net_id {
@@ -646,7 +698,7 @@ fn build_via_blocked(
         grid.paint_rect_cells(
             &mut blocked,
             Rect { x: via.at.0, y: via.at.1, w: 0.0, h: 0.0 },
-            via_via_inflation(),
+            via_via_keepout(net_id, via.net_id, via.size, fine),
         );
     }
     blocked
@@ -658,18 +710,46 @@ fn commit_paths(
     layers: &[&str],
     net_id: i32,
     paths: &[RoutedPath],
+    fine: &HashSet<i32>,
 ) {
+    let width = track_width(net_id, fine);
     for (path, from, to) in paths {
-        let (mut segs, vias, mut length) = path_to_copper(path, net_id, layers, grid.origin);
+        let (mut segs, mut vias, mut length) =
+            path_to_copper(path, net_id, layers, grid.origin, width);
+        let first = path.points.first().copied();
+        let last = path.points.last().copied();
+        let start_layer = endpoint_layer(board, layers, net_id, *from, first.map_or(0, |p| p.2));
+        let goal_layer = endpoint_layer(board, layers, net_id, *to, last.map_or(0, |p| p.2));
+
+        // The path may arrive on a different layer than the pad or fanout stub.
+        // Add the missing via so the connection is real copper, not a ratsnest.
+        if let Some(first) = first {
+            if first.2 != start_layer {
+                let at = grid.to_mm((first.0, first.1));
+                if endpoint_via_fits(board, net_id, at, fine) {
+                    push_unique_via(&mut vias, at, net_id);
+                }
+            }
+        }
+        if let Some(last) = last {
+            if last.2 != goal_layer {
+                let at = grid.to_mm((last.0, last.1));
+                if endpoint_via_fits(board, net_id, at, fine) {
+                    push_unique_via(&mut vias, at, net_id);
+                }
+            }
+        }
+
         // Bridge a clamped endpoint back to the real pad centre.
-        if let (Some(first), Some(last)) = (path.points.first(), path.points.last()) {
+        if let (Some(first), Some(last)) = (first, last) {
             if grid.to_cell(*from) != (first.0, first.1) {
                 stub(
                     &mut segs,
                     *from,
                     grid.to_mm((first.0, first.1)),
-                    layers[first.2 as usize],
+                    layers[start_layer as usize],
                     net_id,
+                    width,
                     &mut length,
                 );
             }
@@ -678,8 +758,9 @@ fn commit_paths(
                     &mut segs,
                     grid.to_mm((last.0, last.1)),
                     *to,
-                    layers[last.2 as usize],
+                    layers[goal_layer as usize],
                     net_id,
+                    width,
                     &mut length,
                 );
             }
@@ -689,11 +770,99 @@ fn commit_paths(
     }
 }
 
+fn endpoint_via_fits(
+    board: &Board,
+    net_id: i32,
+    at: (f64, f64),
+    fine: &HashSet<i32>,
+) -> bool {
+    const EPS: f64 = 1e-3;
+    for fp in &board.footprints {
+        for pad in &fp.pads {
+            if pad.net_id == net_id {
+                continue;
+            }
+            if point_rect_distance(at, pad_rect(pad, fp.rot))
+                < via_pad_keepout(net_id, pad.net_id, fine) - EPS
+            {
+                return false;
+            }
+        }
+    }
+    for seg in &board.segments {
+        if seg.net_id == net_id {
+            continue;
+        }
+        if point_segment_distance(at, seg.start, seg.end)
+            < via_to_track_keepout(net_id, seg.net_id, seg.width, fine) - EPS
+        {
+            return false;
+        }
+    }
+    for via in &board.vias {
+        if via.net_id == net_id {
+            continue;
+        }
+        let d = ((via.at.0 - at.0).powi(2) + (via.at.1 - at.1).powi(2)).sqrt();
+        if d < via_via_keepout(net_id, via.net_id, via.size, fine) - EPS {
+            return false;
+        }
+    }
+    true
+}
+
+fn push_unique_via(vias: &mut Vec<Via>, at: (f64, f64), net_id: i32) {
+    if vias
+        .iter()
+        .any(|v| v.net_id == net_id && (v.at.0 - at.0).abs() < 1e-6 && (v.at.1 - at.1).abs() < 1e-6)
+    {
+        return;
+    }
+    vias.push(Via {
+        at,
+        size: VIA_MM,
+        drill: VIA_DRILL_MM,
+        net_id,
+    });
+}
+
+/// Copper layer index at a routing endpoint: the layer of a same-net fanout
+/// stub or pad there. Falls back to the path's own layer.
+fn endpoint_layer(
+    board: &Board,
+    layers: &[&str],
+    net_id: i32,
+    at: (f64, f64),
+    fallback: u8,
+) -> u8 {
+    let same = |p: (f64, f64)| (p.0 - at.0).abs() < 1e-6 && (p.1 - at.1).abs() < 1e-6;
+    for seg in board.segments.iter().filter(|s| s.net_id == net_id) {
+        if same(seg.start) || same(seg.end) {
+            if let Some(index) = layers.iter().position(|l| *l == seg.layer) {
+                return index as u8;
+            }
+        }
+    }
+    for fp in &board.footprints {
+        for pad in fp.pads.iter().filter(|p| p.net_id == net_id) {
+            if same(pad.pos) {
+                for layer in &pad.layers {
+                    if let Some(index) = layers.iter().position(|l| *l == layer) {
+                        return index as u8;
+                    }
+                }
+            }
+        }
+    }
+    fallback
+}
+
 #[allow(clippy::too_many_arguments)]
 fn route_jobs(
     board: &mut Board,
     grid: &Grid,
     layers: &[&str],
+    fine: &HashSet<i32>,
     heat: Option<&[f32]>,
     opts: &RouteOptions,
     jobs: &[NetJob],
@@ -705,9 +874,9 @@ fn route_jobs(
         if !selected.contains(&job.1) {
             continue;
         }
-        let state = route_job(board, grid, layers, heat, opts, penalty, job)?;
+        let state = route_job(board, grid, layers, fine, heat, opts, penalty, job)?;
         if let JobState::Routed { paths, .. } = &state {
-            commit_paths(board, grid, layers, job.1, paths);
+            commit_paths(board, grid, layers, job.1, paths, fine);
         }
         states[index] = Some(state);
     }
@@ -719,15 +888,16 @@ fn route_job(
     board: &Board,
     grid: &Grid,
     layers: &[&str],
+    fine: &HashSet<i32>,
     heat: Option<&[f32]>,
     opts: &RouteOptions,
     penalty: Option<&[f32]>,
     job: &NetJob,
 ) -> Result<JobState> {
     let (_, net_id, points) = job;
-    let mut net_blocked = build_blocked(board, grid, layers, Some(*net_id));
-    // A cell legal for a 0.2 mm track may be too small for a 0.5 mm via.
-    let via_blocked = build_via_blocked(board, grid, *net_id);
+    let mut net_blocked = build_blocked(board, grid, layers, *net_id, fine);
+    // A cell legal for a track may be too small for a 0.5 mm via.
+    let via_blocked = build_via_blocked(board, grid, *net_id, fine);
 
     let tree = mst_edges(points, grid);
     let mut routed_paths: RoutedPaths = Vec::new();
@@ -754,9 +924,11 @@ fn route_job(
                 routed_paths.push((path, a, b));
             }
             None => {
-                let start_radius = pad_escape_radius(board, a);
-                let goal_radius = pad_escape_radius(board, b);
-                let failure = classify_failure(&search, start_radius, goal_radius);
+                let start_radius = pad_escape_radius(board, a, *net_id, fine);
+                let goal_radius = pad_escape_radius(board, b, *net_id, fine);
+                let slack =
+                    track_width(*net_id, fine) + clearance_between(*net_id, *net_id, fine) + GRID_MM;
+                let failure = classify_failure(&search, start_radius, goal_radius, slack);
                 return Ok(JobState::Failed {
                     bottleneck: grid.closest_reach(a, b, &net_blocked, layers),
                     closest_cell: search.closest_cell,
@@ -795,6 +967,7 @@ fn stub(
     to: (f64, f64),
     layer: &str,
     net_id: i32,
+    width: f64,
     length: &mut f64,
 ) {
     let d = ((to.0 - from.0).powi(2) + (to.1 - from.1).powi(2)).sqrt();
@@ -802,7 +975,7 @@ fn stub(
         segs.push(Segment {
             start: from,
             end: to,
-            width: TRACK_MM,
+            width,
             layer: layer.to_string(),
             net_id,
         });
@@ -927,13 +1100,13 @@ struct Search {
 }
 
 /// Radius of the pocket a pad's own clearance keeps free around it.
-fn pad_escape_radius(board: &Board, at: (f64, f64)) -> f64 {
+fn pad_escape_radius(board: &Board, at: (f64, f64), net_id: i32, fine: &HashSet<i32>) -> f64 {
     board
         .footprints
         .iter()
         .flat_map(|fp| fp.pads.iter())
         .filter(|p| (p.pos.0 - at.0).abs() < 1e-6 && (p.pos.1 - at.1).abs() < 1e-6)
-        .map(|p| p.size.0.max(p.size.1) / 2.0 + pad_inflation())
+        .map(|p| p.size.0.max(p.size.1) / 2.0 + pad_keepout(net_id, p.net_id, fine))
         .fold(0.0, f64::max)
 }
 
@@ -941,11 +1114,12 @@ fn pad_escape_radius(board: &Board, at: (f64, f64)) -> f64 {
 ///
 /// A start that never leaves its own pad pocket is blocked; a search that gets
 /// within a goal pad's pocket but not to the pad is blocked at the goal.
-fn classify_failure(search: &Search, start_radius: f64, goal_radius: f64) -> FailureKind {
-    // Copper that walls a search off is inflated by `track_inflation()`, so the
-    // closest reachable cell can be that far outside the pad's own pocket. Add
-    // one grid cell for quantisation.
-    let slack = track_inflation() + GRID_MM;
+fn classify_failure(
+    search: &Search,
+    start_radius: f64,
+    goal_radius: f64,
+    slack: f64,
+) -> FailureKind {
     if search.hit_cap {
         FailureKind::SearchCap
     } else if search.expanded <= 1 || search.reach_mm <= start_radius + slack {
@@ -1432,6 +1606,7 @@ pub fn path_to_copper(
     net_id: i32,
     layers: &[&str],
     origin: (f64, f64),
+    width: f64,
 ) -> (Vec<Segment>, Vec<Via>, f64) {
     let mut segments = Vec::new();
     let mut vias = Vec::new();
@@ -1463,7 +1638,7 @@ pub fn path_to_copper(
         segments.push(Segment {
             start: a,
             end: b,
-            width: TRACK_MM,
+            width,
             layer: layers[from.2 as usize].to_string(),
             net_id,
         });
@@ -1501,18 +1676,34 @@ pub fn path_to_copper(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_plane_net, pad_inflation, track_inflation, Grid};
+    use super::{
+        clearance_between, is_plane_net, pad_keepout, track_keepout, track_width, Grid,
+        CLEARANCE_MM, FINE_CLEARANCE_MM, FINE_TRACK_MM, TRACK_MM,
+    };
+    use std::collections::HashSet;
 
     #[test]
     fn clearance_inflation_is_per_obstacle_type() {
+        let fine = HashSet::new();
         // Two 0.2 mm tracks need 0.4 mm centre-to-centre for 0.2 mm edge
         // clearance; a track needs only 0.3 mm from a pad's copper edge.
-        assert_eq!(track_inflation(), 0.4);
+        assert!((track_keepout(2, 2, TRACK_MM, &fine) - 0.4).abs() < 1e-9);
         assert!(
-            (pad_inflation() - 0.3).abs() < 1e-9,
+            (pad_keepout(2, 2, &fine) - 0.3).abs() < 1e-9,
             "pad inflation {}",
-            pad_inflation()
+            pad_keepout(2, 2, &fine)
         );
+    }
+
+    #[test]
+    fn fine_nets_get_neckdown_rules() {
+        let mut fine = HashSet::new();
+        fine.insert(1);
+        assert_eq!(track_width(1, &fine), FINE_TRACK_MM);
+        assert_eq!(clearance_between(1, 1, &fine), FINE_CLEARANCE_MM);
+        // A Fine net still keeps 0.2 mm from a Default net.
+        assert_eq!(clearance_between(1, 2, &fine), CLEARANCE_MM);
+        assert_eq!(track_width(2, &fine), TRACK_MM);
     }
 
     #[test]
@@ -1545,5 +1736,6 @@ mod tests {
         }
     }
 }
+
 
 

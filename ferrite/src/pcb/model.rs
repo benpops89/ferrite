@@ -93,6 +93,55 @@ impl Footprint {
     pub fn pad(&self, number: &str) -> Option<&Pad> {
         self.pads.iter().find(|p| p.number == number)
     }
+
+    /// True when this footprint's pads are close enough that a 0.2 mm track
+    /// with 0.2 mm clearance cannot escape between them.
+    pub fn is_fine_pitch(&self) -> bool {
+        let offsets: Vec<(f64, f64)> = self
+            .pads
+            .iter()
+            .filter(|p| !p.number.is_empty())
+            .map(|p| p.offset)
+            .collect();
+        fine_pitch_offsets(&offsets)
+    }
+}
+
+/// Centre-to-centre distance below which a pad array needs neck-down.
+pub const FINE_PITCH_MM: f64 = 0.55;
+
+/// Shared yardstick between the writer (which emits the Fine netclass) and the
+/// router (which uses the matching 0.15 mm rules).
+pub fn fine_pitch_offsets(offsets: &[(f64, f64)]) -> bool {
+    if offsets.len() < 4 {
+        return false;
+    }
+    for i in 0..offsets.len() {
+        for j in (i + 1)..offsets.len() {
+            let d = ((offsets[i].0 - offsets[j].0).powi(2)
+                + (offsets[i].1 - offsets[j].1).powi(2))
+            .sqrt();
+            if d > 1e-6 && d < FINE_PITCH_MM {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Nets that touch a fine-pitch footprint and therefore need the Fine netclass.
+pub fn fine_net_ids(board: &Board) -> std::collections::HashSet<i32> {
+    let mut fine = std::collections::HashSet::new();
+    for fp in &board.footprints {
+        if fp.is_fine_pitch() {
+            for pad in &fp.pads {
+                if pad.net_id > 0 {
+                    fine.insert(pad.net_id);
+                }
+            }
+        }
+    }
+    fine
 }
 
 #[derive(Debug, Clone, PartialEq)]

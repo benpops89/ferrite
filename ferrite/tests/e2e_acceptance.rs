@@ -6,18 +6,16 @@
 //! test vehicle for "KiCad opens it and reports no shorts or clearance
 //! violations".
 //!
-//! Full connectivity (0 unconnected nets) is the milestone-2 neck-down
-//! follow-up: the 0.4 mm QFN pads need a narrower local escape than the current
-//! 0.2 mm track with 0.2 mm clearance. That assertion is kept in
-//! `board12_is_fully_connected`, marked ignored so the gap is explicit rather
-//! than hidden. See `docs/superpowers/specs/2026-11-23-manufacturable-boards-results.md`.
+//! Full connectivity is enforced too: the 0.4 mm QFN nets route under the
+//! documented Fine netclass (0.15 mm track/clearance) that `compile` emits.
+//! See `docs/superpowers/specs/2026-11-23-manufacturable-boards-results.md`.
 
 use ferrite::gate::GateReport;
 use ferrite::pcb::{sexp, write};
 use ferrite::placer::{anneal, PlaceOptions};
 use ferrite::router::{route, RouteOptions};
 
-fn routed_board12() -> Option<GateReport> {
+fn routed_board12(tag: &str) -> Option<GateReport> {
     if ferrite::gate::find_kicad_cli().is_err() {
         eprintln!("skipping: no kicad-cli");
         return None;
@@ -65,7 +63,7 @@ fn routed_board12() -> Option<GateReport> {
         write::append_via(&mut forms, via).unwrap();
     }
 
-    let dir = std::env::temp_dir().join(format!("ferrite-accept-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ferrite-accept-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("board-12.kicad_pcb");
@@ -78,7 +76,7 @@ fn routed_board12() -> Option<GateReport> {
 
 #[test]
 fn board12_has_no_shorts_or_clearance_violations() {
-    let Some(report) = routed_board12() else {
+    let Some(report) = routed_board12("shorts") else {
         return;
     };
     assert_eq!(report.shorting_items, 0, "shorts remain");
@@ -89,9 +87,8 @@ fn board12_has_no_shorts_or_clearance_violations() {
 }
 
 #[test]
-#[ignore = "neck-down follow-up: 0.4 mm QFN pads need a narrower local escape"]
 fn board12_is_fully_connected() {
-    let Some(report) = routed_board12() else {
+    let Some(report) = routed_board12("connected") else {
         return;
     };
     assert_eq!(report.unconnected_items, 0, "unrouted nets remain");

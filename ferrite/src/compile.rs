@@ -101,6 +101,35 @@ pub fn compile(design: &Design, bin: &PartsBin) -> Result<CompiledBoard> {
         list(&["layer", "Edge.Cuts"]),
     ]));
 
+    // Neck-down exception: nets that touch fine-pitch footprints get a Fine
+    // netclass with 0.15 mm track/clearance. The router uses the same
+    // yardstick, so its local escapes stay inside KiCad's DRC rules.
+    let provisional = sexp::to_string(&[Node::List(items.clone())]);
+    let forms = sexp::parse(&provisional)?;
+    let board = crate::pcb::model::parse_board(&forms)?;
+    let fine = crate::pcb::model::fine_net_ids(&board);
+    let mut default_nets = Vec::new();
+    let mut fine_nets = Vec::new();
+    for (name, id) in &net_ids {
+        if fine.contains(id) {
+            fine_nets.push((*name).to_string());
+        } else {
+            default_nets.push((*name).to_string());
+        }
+    }
+    let insert_at = items
+        .iter()
+        .position(|node| node.head() == Some("footprint"))
+        .unwrap_or(items.len());
+    items.insert(
+        insert_at,
+        net_class("Default", 0.2, 0.2, &default_nets),
+    );
+    items.insert(
+        insert_at + 1,
+        net_class("Fine", 0.15, 0.15, &fine_nets),
+    );
+
     let board_text = sexp::to_string(&[Node::List(items)]);
     let netlist_md = netlist_markdown(design, bin);
     Ok(CompiledBoard {
@@ -425,6 +454,33 @@ fn netlist_markdown(design: &Design, bin: &PartsBin) -> String {
         }
     }
     md
+}
+
+fn net_class(name: &str, clearance: f64, trace: f64, nets: &[String]) -> Node {
+    let mut items = vec![
+        Node::Atom("net_class".into()),
+        Node::Atom(name.into()),
+        Node::Atom(String::new()),
+        Node::List(vec![
+            Node::Atom("clearance".into()),
+            Node::Atom(fmt(clearance)),
+        ]),
+        Node::List(vec![
+            Node::Atom("trace_width".into()),
+            Node::Atom(fmt(trace)),
+        ]),
+        list(&["via_dia", "0.5"]),
+        list(&["via_drill", "0.3"]),
+        list(&["uvia_dia", "0.3"]),
+        list(&["uvia_drill", "0.1"]),
+    ];
+    for net in nets {
+        items.push(Node::List(vec![
+            Node::Atom("add_net".into()),
+            Node::Atom(net.clone()),
+        ]));
+    }
+    Node::List(items)
 }
 
 fn list(parts: &[&str]) -> Node {

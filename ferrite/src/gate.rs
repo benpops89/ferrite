@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicUsize;
 
 use serde::Deserialize;
 
@@ -158,11 +159,52 @@ fn flatpak_has_kicad() -> bool {
         .unwrap_or(false)
 }
 
+/// Report path sequence so concurrent DRC runs in one process never collide.
+static DRC_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+/// KiCad project settings for ferrite boards.
+///
+/// Fine-pitch neck-down needs a 0.15 mm floor. Netclasses still hold Default
+/// nets at 0.2 mm; this project-level minimum is the documented exception, not
+/// a blanket clearance relaxation.
+const NECKDOWN_PROJECT: &str = r#"{
+  "board": {
+    "design_settings": {
+      "rules": {
+        "min_clearance": 0.15,
+        "min_track_width": 0.15,
+        "min_via_diameter": 0.5,
+        "min_via_annular_width": 0.1,
+        "min_through_hole_diameter": 0.3
+      }
+    }
+  }
+}
+"#;
+
+/// Project file KiCad expects next to `<name>.kicad_pcb`.
+pub fn project_path(board: &Path) -> PathBuf {
+    board.with_extension("kicad_pro")
+}
+
+/// Ensure a project file exists for `board`; returns true when this call wrote
+/// it (so a temporary DRC board can clean it up).
+pub fn ensure_project(board: &Path) -> Result<bool> {
+    let path = project_path(board);
+    if path.exists() {
+        return Ok(false);
+    }
+    std::fs::write(&path, NECKDOWN_PROJECT)?;
+    Ok(true)
+}
+
 /// Run DRC on `board` and return the summary. Exits non-zero on failure.
 pub fn run_drc(board: &Path) -> Result<GateReport> {
+    let created_project = ensure_project(board)?;
     let out = std::env::temp_dir().join(format!(
-        "ferrite-drc-{}.json",
-        std::process::id()
+        "ferrite-drc-{}-{}.json",
+        std::process::id(),
+        DRC_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let mut cmd = find_kicad_cli()?;
     cmd.args(drc_args(board, &out));
@@ -172,6 +214,9 @@ pub fn run_drc(board: &Path) -> Result<GateReport> {
         .map_err(|e| Error::msg(format!("failed to run kicad-cli: {e}")))?;
 
     if !out.exists() {
+        if created_project {
+            let _ = std::fs::remove_file(project_path(board));
+        }
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::msg(format!(
             "kicad-cli produced no DRC report (exit {:?}): {stderr}",
@@ -181,6 +226,9 @@ pub fn run_drc(board: &Path) -> Result<GateReport> {
 
     let raw = std::fs::read_to_string(&out)?;
     let _ = std::fs::remove_file(&out);
+    if created_project {
+        let _ = std::fs::remove_file(project_path(board));
+    }
     parse_drc_json(&raw)
 }
 
