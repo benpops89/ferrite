@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -106,6 +107,18 @@ def test_same_seed_is_deterministic(tmp_path):
     train(data=data, epochs=1, batch_size=2, out=a, seed=3, plot_out=None)
     train(data=data, epochs=1, batch_size=2, out=b, seed=3, plot_out=None)
     assert a.stat().st_size == b.stat().st_size
+
+
+def test_training_writes_a_split_manifest(tmp_path):
+    data = make_samples(tmp_path, n=10)
+    out = tmp_path / "m.onnx"
+    split_out = tmp_path / "m.split.json"
+
+    train(data=data, epochs=1, batch_size=2, out=out, seed=0, plot_out=None, split_out=split_out)
+
+    payload = json.loads(split_out.read_text())
+    assert payload["version"] == 1
+    assert payload["train"] and payload["val"]
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA device")

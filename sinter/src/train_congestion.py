@@ -13,8 +13,11 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
+import math
 import random
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -28,15 +31,55 @@ IN_CHANNELS = 3
 INPUT_NAME = "board_grid"
 OUTPUT_NAME = "congestion_logits"
 
+DENSITY_BINS: tuple[tuple[float, float], ...] = (
+    (0.0, 0.01),
+    (0.01, 0.02),
+    (0.02, 0.05),
+    (0.05, 0.10),
+    (0.10, math.inf),
+)
+STRATUM_LABELS = ("<1%", "1-2%", "2-5%", "5-10%", ">=10%")
 
-def load_dataset(data_dir: Path) -> tuple[np.ndarray, np.ndarray]:
-    """Read every `.npz` into NCHW arrays, rejecting anything off-contract."""
+
+def sample_digest(x: np.ndarray, y: np.ndarray) -> str:
+    """Stable content hash used for deduplication and split manifests."""
+    return hashlib.sha1(x.tobytes() + y.tobytes()).hexdigest()
+
+
+def stratum_of(density: float) -> int:
+    for index, (low, high) in enumerate(DENSITY_BINS):
+        if low <= density < high:
+            return index
+    return len(DENSITY_BINS) - 1
+
+
+@dataclass(frozen=True)
+class Sample:
+    path: Path
+    x: np.ndarray
+    y: np.ndarray
+
+    @property
+    def density(self) -> float:
+        return float(self.y.mean())
+
+    @property
+    def digest(self) -> str:
+        return sample_digest(self.x, self.y)
+
+    @property
+    def stratum(self) -> int:
+        return stratum_of(self.density)
+
+
+def load_samples(data_dir: Path) -> list[Sample]:
+    """Read every `.npz` into validated samples, keeping one per content hash."""
     files = sorted(Path(data_dir).glob("*.npz"))
     if not files:
         raise ValueError(f"no .npz samples in {data_dir}; run `ferrite export-dataset` first")
 
-    xs: list[np.ndarray] = []
-    ys: list[np.ndarray] = []
+    samples: list[Sample] = []
+    seen: set[str] = set()
     for path in files:
         with np.load(path) as sample:
             x = sample["x"].astype(np.float32)
@@ -51,9 +94,109 @@ def load_dataset(data_dir: Path) -> tuple[np.ndarray, np.ndarray]:
                 f"{path.name}: y has shape {y.shape}, expected {(1, GRID, GRID)} "
                 f"(grid size must be {GRID})"
             )
-        xs.append(x)
-        ys.append(y)
-    return np.stack(xs), np.stack(ys)
+        candidate = Sample(path=path, x=x, y=y)
+        if candidate.digest in seen:
+            continue
+        seen.add(candidate.digest)
+        samples.append(candidate)
+    return samples
+
+
+def load_dataset(data_dir: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read every unique `.npz` into NCHW arrays, rejecting anything off-contract."""
+    samples = load_samples(Path(data_dir))
+    return np.stack([s.x for s in samples]), np.stack([s.y for s in samples])
+
+
+def stratified_split(
+    samples: list[Sample], val_fraction: float = 0.20, seed: int = 0
+) -> tuple[list[int], list[int]]:
+    """Split deterministically so every density stratum reaches validation."""
+    groups: dict[int, list[int]] = {}
+    for index, sample in enumerate(samples):
+        groups.setdefault(sample.stratum, []).append(index)
+
+    rng = np.random.default_rng(seed)
+    train: list[int] = []
+    val: list[int] = []
+    for stratum in sorted(groups):
+        group = [int(i) for i in rng.permutation(groups[stratum])]
+        n = len(group)
+        if n == 1:
+            n_val = 1
+        else:
+            n_val = max(1, round(val_fraction * n))
+            n_val = min(n_val, n - 1)
+        val.extend(group[:n_val])
+        train.extend(group[n_val:])
+
+    if not train:
+        raise ValueError("not enough samples to leave any for training")
+    return train, val
+
+
+def write_split(
+    path: Path,
+    samples: list[Sample],
+    train_idx: list[int],
+    val_idx: list[int],
+    seed: int,
+    val_fraction: float,
+) -> dict:
+    def entry(index: int) -> dict[str, object]:
+        sample = samples[index]
+        return {
+            "file": sample.path.name,
+            "density": sample.density,
+            "sha1": sample.digest,
+        }
+
+    payload = {
+        "version": 1,
+        "seed": seed,
+        "val_fraction": val_fraction,
+        "bins": [[low, None if math.isinf(high) else high] for low, high in DENSITY_BINS],
+        "train": [entry(i) for i in train_idx],
+        "val": [entry(i) for i in val_idx],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n")
+    return payload
+
+
+def read_split(path: Path) -> dict:
+    payload = json.loads(Path(path).read_text())
+    if payload.get("version") != 1:
+        raise ValueError(f"{path}: unsupported split version {payload.get('version')!r}")
+    return payload
+
+
+def indices_from_split(split: dict, samples: list[Sample]) -> tuple[list[int], list[int]]:
+    by_digest = {sample.digest: index for index, sample in enumerate(samples)}
+
+    def resolve(entries: list[dict]) -> list[int]:
+        resolved: list[int] = []
+        for item in entries:
+            digest = item.get("sha1")
+            if digest not in by_digest:
+                raise ValueError(
+                    f"split references {item.get('file')!r} whose hash is missing from the dataset"
+                )
+            resolved.append(by_digest[digest])
+        return resolved
+
+    train = resolve(split.get("train", []))
+    val = resolve(split.get("val", []))
+    if {samples[i].digest for i in train} & {samples[i].digest for i in val}:
+        raise ValueError("split has the same board in train and validation")
+    return train, val
+
+
+def count_by_stratum(samples: list[Sample], indices: list[int]) -> dict[str, int]:
+    counts = {label: 0 for label in STRATUM_LABELS}
+    for index in indices:
+        counts[STRATUM_LABELS[samples[index].stratum]] += 1
+    return counts
 
 
 def train(
@@ -64,22 +207,29 @@ def train(
     out: Path | None = None,
     seed: int = 0,
     plot_out: Path | None = None,
-    val_fraction: float = 0.10,
+    val_fraction: float = 0.20,
     device: str | None = None,
-) -> dict[str, float]:
+    split_in: Path | None = None,
+    split_out: Path | None = None,
+) -> dict[str, object]:
     torch.manual_seed(seed)
     np.random.seed(seed)
     random.seed(seed)
 
-    x, y = load_dataset(Path(data))
-    order = np.random.default_rng(seed).permutation(len(x))
-    x, y = x[order], y[order]
+    samples = load_samples(Path(data))
+    if split_in is not None:
+        train_idx, val_idx = indices_from_split(read_split(Path(split_in)), samples)
+    else:
+        train_idx, val_idx = stratified_split(samples, val_fraction=val_fraction, seed=seed)
+        if split_out is None and out is not None:
+            split_out = Path(out).with_suffix(".split.json")
+        if split_out is not None:
+            write_split(Path(split_out), samples, train_idx, val_idx, seed, val_fraction)
 
-    val_count = max(1, int(len(x) * val_fraction)) if len(x) > 1 else 0
-    x_val, y_val = x[:val_count], y[:val_count]
-    x_train, y_train = x[val_count:], y[val_count:]
-    if len(x_train) == 0:
-        x_train, y_train = x_val, y_val
+    x = np.stack([s.x for s in samples])
+    y = np.stack([s.y for s in samples])
+    x_train, y_train = x[train_idx], y[train_idx]
+    x_val, y_val = x[val_idx], y[val_idx]
 
     resolved = device or ("cuda" if torch.cuda.is_available() else "cpu")
     model = CongestionUNet().to(resolved)
@@ -129,7 +279,10 @@ def train(
         "parameters": float(count_parameters(model)),
         "train_loss": history[-1]["train"] if history else float("nan"),
         "val_loss": history[-1]["val"] if history else float("nan"),
-        "samples": float(len(x)),
+        "samples": float(len(samples)),
+        "train_boards": float(len(train_idx)),
+        "val_boards": float(len(val_idx)),
+        "val_by_stratum": count_by_stratum(samples, val_idx),
         "device": resolved,
     }
 
@@ -248,9 +401,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--val-fraction", type=float, default=0.20)
     parser.add_argument("--device", default=None)
     parser.add_argument("--plot-out", type=Path, default=Path("checkpoints/diagnostics.png"))
+    parser.add_argument("--split-in", type=Path, default=None)
+    parser.add_argument("--split-out", type=Path, default=None)
+    parser.add_argument(
+        "--split-only",
+        action="store_true",
+        help="write/print the train/val split without training",
+    )
     args = parser.parse_args(argv)
+
+    if args.split_only:
+        samples = load_samples(args.data)
+        if args.split_in is not None:
+            train_idx, val_idx = indices_from_split(read_split(args.split_in), samples)
+        else:
+            train_idx, val_idx = stratified_split(samples, args.val_fraction, args.seed)
+            if args.split_out is not None:
+                write_split(args.split_out, samples, train_idx, val_idx, args.seed, args.val_fraction)
+        print(
+            json.dumps(
+                {
+                    "samples": len(samples),
+                    "train": len(train_idx),
+                    "val": len(val_idx),
+                    "val_by_stratum": count_by_stratum(samples, val_idx),
+                },
+                indent=2,
+            )
+        )
+        return 0
 
     stats = train(
         data=args.data,
@@ -260,7 +442,10 @@ def main(argv: list[str] | None = None) -> int:
         out=args.out,
         seed=args.seed,
         plot_out=args.plot_out,
+        val_fraction=args.val_fraction,
         device=args.device,
+        split_in=args.split_in,
+        split_out=args.split_out,
     )
     print(json.dumps(stats, indent=2))
     print(f"wrote {args.out}")
