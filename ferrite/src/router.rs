@@ -1291,7 +1291,7 @@ impl Grid {
             let dx = (key.0 - start_cell.0) as f64;
             let dy = (key.1 - start_cell.1) as f64;
             reach_mm = reach_mm.max((dx * dx + dy * dy).sqrt() * GRID_MM);
-            if (key.0, key.1) == goal_cell && key.2 == start_key.2 {
+            if (key.0, key.1) == goal_cell {
                 let mut path = vec![key];
                 let mut cursor = key;
                 while let Some(prev) = came.get(&cursor).copied() {
