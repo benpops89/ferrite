@@ -173,6 +173,10 @@ fn instantiate(
 
     for node in footprint.iter().skip(2) {
         match node.head() {
+            // Library-only nodes. They are valid in a standalone `.kicad_mod`
+            // but illegal inside a board's `(footprint ...)`: KiCad 10 refuses
+            // to load the board when `generator_version` is present.
+            Some("version") | Some("generator") | Some("generator_version") => {}
             // Drop library text; write real reference/value text instead.
             Some("fp_text") => {
                 match node.arg_atom(0) {
