@@ -201,8 +201,12 @@ pub fn parse_board(forms: &[Node]) -> Result<Board> {
         board.nets.push(Net { id, name });
     }
 
-    for node in root.find_all("footprint") {
-        board.footprints.push(parse_footprint(node)?);
+    if let Node::List(items) = root {
+        for node in items {
+            if matches!(node.head(), Some("footprint") | Some("module")) {
+                board.footprints.push(parse_footprint(node)?);
+            }
+        }
     }
 
     for node in root.find_all("segment") {

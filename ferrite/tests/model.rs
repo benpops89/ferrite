@@ -46,3 +46,37 @@ fn missing_reference_is_an_error_not_a_panic() {
     let text = r#"(kicad_pcb (footprint (at 0 0) (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu"))))"#;
     assert!(parse_board(&sexp::parse(text).unwrap()).is_err());
 }
+
+#[test]
+fn kicad5_module_footprints_are_parsed() {
+    let text = include_str!("fixtures/v5-module.kicad_pcb");
+    let board = parse_board(&sexp::parse(text).unwrap()).unwrap();
+
+    assert_eq!(board.footprints.len(), 1);
+    let fp = &board.footprints[0];
+    assert_eq!(fp.reference, "U1");
+    assert_eq!(fp.at, (50.0, 40.0));
+    assert_eq!(fp.pads.len(), 2);
+    assert_eq!(fp.pads[0].number, "1");
+    assert_eq!(fp.pads[0].net_id, 2);
+    assert_eq!(fp.pads[0].size, (1.0, 0.9));
+}
+
+#[test]
+fn module_and_footprint_nodes_are_each_counted_once() {
+    let text = r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+      (net 0 "")
+      (module "Old:FP" (layer "F.Cu") (at 10 10)
+        (fp_text reference "U1" (at 0 0) (layer "F.SilkS"))
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 0)))
+      (footprint "New:FP" (layer "F.Cu") (at 20 20)
+        (fp_text reference "U2" (at 0 0) (layer "F.SilkS"))
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 0)))
+      (gr_rect (start 0 0) (end 40 40) (layer "Edge.Cuts")))"#;
+    let board = parse_board(&sexp::parse(text).unwrap()).unwrap();
+
+    assert_eq!(board.footprints.len(), 2);
+    let refs: Vec<&str> = board.footprints.iter().map(|f| f.reference.as_str()).collect();
+    assert_eq!(refs, vec!["U1", "U2"]);
+}
