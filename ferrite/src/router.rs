@@ -18,12 +18,13 @@ pub const GRID_MM: f64 = 0.1;
 pub const TRACK_MM: f64 = 0.2;
 /// Clearance used to inflate obstacles.
 pub const CLEARANCE_MM: f64 = 0.2;
-/// Via size / drill for generated vias.
-pub const VIA_MM: f64 = 0.45;
-pub const VIA_DRILL_MM: f64 = 0.2;
+/// Via size / drill for generated vias. Kept at or above KiCad's default
+/// minimum of 0.5 mm diameter / 0.3 mm drill so DRC never flags them.
+pub const VIA_MM: f64 = 0.5;
+pub const VIA_DRILL_MM: f64 = 0.3;
 /// Plane fanout via size / drill (4-layer boards).
-pub const PLANE_VIA_MM: f64 = 0.4;
-pub const PLANE_VIA_DRILL_MM: f64 = 0.2;
+pub const PLANE_VIA_MM: f64 = 0.5;
+pub const PLANE_VIA_DRILL_MM: f64 = 0.3;
 /// Maximum negotiated-rip-up iterations.
 pub const MAX_ITERS: usize = 15;
 /// Copper must stay at least this far inside Edge.Cuts.

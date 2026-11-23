@@ -479,6 +479,30 @@ fn routed_output_reparses() {
 }
 
 #[test]
+fn via_geometry_meets_kicad_minimums() {
+    assert!(
+        ferrite::router::VIA_MM >= 0.5,
+        "VIA_MM {}",
+        ferrite::router::VIA_MM
+    );
+    assert!(
+        ferrite::router::VIA_DRILL_MM >= 0.3,
+        "VIA_DRILL_MM {}",
+        ferrite::router::VIA_DRILL_MM
+    );
+    assert!(
+        ferrite::router::PLANE_VIA_MM >= 0.5,
+        "PLANE_VIA_MM {}",
+        ferrite::router::PLANE_VIA_MM
+    );
+    assert!(
+        ferrite::router::PLANE_VIA_DRILL_MM >= 0.3,
+        "PLANE_VIA_DRILL_MM {}",
+        ferrite::router::PLANE_VIA_DRILL_MM
+    );
+}
+
+#[test]
 fn copper_stays_clear_of_the_board_edge() {
     // Pads right at the edge must not produce copper that runs along Edge.Cuts.
     let mut b = two_pin_board();
