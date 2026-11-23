@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,9 @@ use crate::gate;
 use crate::ml;
 use crate::pcb::{model, sexp, write};
 use crate::router::{self, Layers, NetAttempt, RouteOptions};
+
+/// Unique temp-board sequence so parallel/duplicate suite runs do not collide.
+static BOARD_SEQ: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
@@ -158,7 +163,11 @@ fn board_path(root: &Path, name: &str) -> PathBuf {
     }
 }
 
-/// Route every board in the manifest, in order, one at a time.
+/// Route every board in the manifest, in order.
+///
+/// Boards are independent, so `--no-ml` runs (the benchmark case) use a small
+/// worker pool. Routing results and per-board runtimes are unchanged; only
+/// wall-clock time drops.
 pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
     let manifest = load_manifest(manifest_path)?;
     let model = ml::load_model(opts.no_ml)?;
@@ -168,81 +177,23 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
         .unwrap_or("manifest.json")
         .to_string();
 
-    let mut boards = Vec::with_capacity(manifest.boards.len());
-    for entry in &manifest.boards {
-        let path = board_path(&manifest.board_root, &entry.name);
-        let text = std::fs::read_to_string(&path).map_err(|e| {
-            Error::msg(format!(
-                "cannot read {}: {e}; fetch boards with sinter/src/fetch_boards.py and put them under sinter/boards/",
-                path.display()
-            ))
-        })?;
-        let mut forms = sexp::parse(&text)
-            .map_err(|e| Error::msg(format!("cannot parse {}: {e}", path.display())))?;
-        let mut board = model::parse_board(&forms)
-            .map_err(|e| Error::msg(format!("cannot parse {}: {e}", path.display())))?;
-
-        let route_opts = RouteOptions {
-            layers: opts.layers,
-            no_ml: opts.no_ml,
-            timeout_ms: opts.timeout_ms,
-            retry_budget_ms: opts.retry_budget_ms,
-            ..Default::default()
-        };
-        let existing_segments = board.segments.len();
-        let existing_vias = board.vias.len();
-        let started = Instant::now();
-        let report = router::route(
-            &mut board,
-            &route_opts,
-            model.as_ref().map(|m| m as &dyn ml::DensityModel),
-        )?;
-        let runtime_ms = started.elapsed().as_millis() as u64;
-
-        let drc = if opts.gate {
-            for seg in board.segments.iter().skip(existing_segments) {
-                write::append_segment(&mut forms, seg)?;
-            }
-            for via in board.vias.iter().skip(existing_vias) {
-                write::append_via(&mut forms, via)?;
-            }
-            write::apply_netclasses(&mut forms, &board)?;
-            let safe_name = entry.name.replace(['/', '\\'], "_");
-            let tmp = std::env::temp_dir().join(format!(
-                "ferrite-gate-{}-{safe_name}.kicad_pcb",
-                std::process::id()
-            ));
-            std::fs::write(&tmp, sexp::to_string(&forms))?;
-            let gate_report = gate::run_drc(&tmp);
-            let _ = std::fs::remove_file(&tmp);
-            let gate_report = gate_report?;
-            Some(BoardDrc {
-                unconnected_items: gate_report.unconnected_items,
-                drc_errors: gate_report.drc_errors,
-                shorting_items: gate_report.shorting_items,
-                clearance_violations: gate_report.clearance_violations,
+    let results: Vec<Result<BoardResult>> = if opts.no_ml {
+        parallel_run(&manifest, opts)
+    } else {
+        manifest
+            .boards
+            .iter()
+            .map(|entry| {
+                run_board(
+                    entry,
+                    &manifest,
+                    opts,
+                    model.as_ref().map(|m| m as &dyn ml::DensityModel),
+                )
             })
-        } else {
-            None
-        };
-
-        boards.push(BoardResult {
-            name: entry.name.clone(),
-            class: entry.class.clone(),
-            fully_routed: report.unrouted.is_empty(),
-            routed: report.routed,
-            unrouted_nets: report.unrouted.iter().map(|u| u.net.clone()).collect(),
-            wirelength_mm: report.wirelength_mm,
-            vias: report.vias,
-            plane_vias: report.plane_vias,
-            runtime_ms,
-            timed_out: report.timed_out,
-            passes: report.passes,
-            rips: report.rips,
-            attempts: report.attempts,
-            drc,
-        });
-    }
+            .collect()
+    };
+    let boards = results.into_iter().collect::<Result<Vec<_>>>()?;
 
     let summary = summarise(&boards);
     Ok(SuiteReport {
@@ -260,6 +211,118 @@ pub fn run(manifest_path: &Path, opts: &SuiteOptions) -> Result<SuiteReport> {
         },
         boards,
         summary,
+    })
+}
+
+fn parallel_run(manifest: &Manifest, opts: &SuiteOptions) -> Vec<Result<BoardResult>> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(4);
+    if workers <= 1 || manifest.boards.len() <= 1 {
+        return manifest
+            .boards
+            .iter()
+            .map(|entry| run_board(entry, manifest, opts, None))
+            .collect();
+    }
+
+    let next = AtomicUsize::new(0);
+    let slots: Mutex<Vec<Option<Result<BoardResult>>>> =
+        Mutex::new((0..manifest.boards.len()).map(|_| None).collect());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                if index >= manifest.boards.len() {
+                    break;
+                }
+                let result = run_board(&manifest.boards[index], manifest, opts, None);
+                slots.lock().unwrap()[index] = Some(result);
+            });
+        }
+    });
+    slots
+        .into_inner()
+        .unwrap()
+        .into_iter()
+        .map(|slot| slot.expect("every board index is run"))
+        .collect()
+}
+
+fn run_board(
+    entry: &ManifestBoard,
+    manifest: &Manifest,
+    opts: &SuiteOptions,
+    model: Option<&dyn ml::DensityModel>,
+) -> Result<BoardResult> {
+    let path = board_path(&manifest.board_root, &entry.name);
+    let text = std::fs::read_to_string(&path).map_err(|e| {
+        Error::msg(format!(
+            "cannot read {}: {e}; fetch boards with sinter/src/fetch_boards.py and put them under sinter/boards/",
+            path.display()
+        ))
+    })?;
+    let mut forms = sexp::parse(&text)
+        .map_err(|e| Error::msg(format!("cannot parse {}: {e}", path.display())))?;
+    let mut board = model::parse_board(&forms)
+        .map_err(|e| Error::msg(format!("cannot parse {}: {e}", path.display())))?;
+
+    let route_opts = RouteOptions {
+        layers: opts.layers,
+        no_ml: opts.no_ml,
+        timeout_ms: opts.timeout_ms,
+        retry_budget_ms: opts.retry_budget_ms,
+        ..Default::default()
+    };
+    let existing_segments = board.segments.len();
+    let existing_vias = board.vias.len();
+    let started = Instant::now();
+    let report = router::route(&mut board, &route_opts, model)?;
+    let runtime_ms = started.elapsed().as_millis() as u64;
+
+    let drc = if opts.gate {
+        for seg in board.segments.iter().skip(existing_segments) {
+            write::append_segment(&mut forms, seg)?;
+        }
+        for via in board.vias.iter().skip(existing_vias) {
+            write::append_via(&mut forms, via)?;
+        }
+        write::apply_netclasses(&mut forms, &board)?;
+        let safe_name = entry.name.replace(['/', '\\'], "_");
+        let tmp = std::env::temp_dir().join(format!(
+            "ferrite-gate-{}-{}-{safe_name}.kicad_pcb",
+            std::process::id(),
+            BOARD_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::write(&tmp, sexp::to_string(&forms))?;
+        let gate_report = gate::run_drc(&tmp);
+        let _ = std::fs::remove_file(&tmp);
+        let gate_report = gate_report?;
+        Some(BoardDrc {
+            unconnected_items: gate_report.unconnected_items,
+            drc_errors: gate_report.drc_errors,
+            shorting_items: gate_report.shorting_items,
+            clearance_violations: gate_report.clearance_violations,
+        })
+    } else {
+        None
+    };
+
+    Ok(BoardResult {
+        name: entry.name.clone(),
+        class: entry.class.clone(),
+        fully_routed: report.unrouted.is_empty(),
+        routed: report.routed,
+        unrouted_nets: report.unrouted.iter().map(|u| u.net.clone()).collect(),
+        wirelength_mm: report.wirelength_mm,
+        vias: report.vias,
+        plane_vias: report.plane_vias,
+        runtime_ms,
+        timed_out: report.timed_out,
+        passes: report.passes,
+        rips: report.rips,
+        attempts: report.attempts,
+        drc,
     })
 }
 

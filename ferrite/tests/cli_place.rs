@@ -28,7 +28,8 @@ fn place_removes_overlaps_and_writes_board() {
     assert_eq!(report["edge_overflows"], 0);
 
     let board = std::fs::read_to_string(&out).unwrap();
-    assert!(board.contains("(reference J1)") || board.contains("reference J1"));
+    let parsed = ferrite::pcb::model::parse_board(&ferrite::pcb::sexp::parse(&board).unwrap()).unwrap();
+    assert!(parsed.footprints.iter().any(|f| f.reference == "J1"));
 }
 
 #[test]
