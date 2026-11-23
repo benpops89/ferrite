@@ -13,6 +13,25 @@ fn pad(number: &str, net_id: i32, pos: (f64, f64)) -> Pad {
     }
 }
 
+fn pad_with_layers(number: &str, net_id: i32, layers: &[&str]) -> Pad {
+    let mut p = pad(number, net_id, (0.0, 0.0));
+    p.layers = layers.iter().map(|l| (*l).to_string()).collect();
+    p
+}
+
+fn pad_with_size(
+    number: &str,
+    net_id: i32,
+    pos: (f64, f64),
+    size: (f64, f64),
+    layers: &[&str],
+) -> Pad {
+    let mut p = pad(number, net_id, pos);
+    p.size = size;
+    p.layers = layers.iter().map(|l| (*l).to_string()).collect();
+    p
+}
+
 fn two_pin_board() -> Board {
     Board {
         layers: 2,
@@ -100,6 +119,59 @@ fn unreachable_but_open_goal_reports_exhausted() {
     let report = route(&mut b, &opts(), None).unwrap();
     assert_eq!(report.routed, 0);
     assert_eq!(report.unrouted[0].failure, FailureKind::Exhausted);
+}
+
+#[test]
+fn pad_layers_map_to_routed_layers() {
+    use ferrite::router::pad_layer_indices;
+    let layers = ["F.Cu", "B.Cu"];
+    assert_eq!(pad_layer_indices(&pad_with_layers("1", 1, &["F.Cu"]), &layers), vec![0]);
+    assert_eq!(pad_layer_indices(&pad_with_layers("1", 1, &["*.Cu"]), &layers), vec![0, 1]);
+    assert_eq!(pad_layer_indices(&pad_with_layers("1", 1, &["F.Mask"]), &layers), vec![0, 1]);
+    assert_eq!(pad_layer_indices(&pad_with_layers("1", 1, &[]), &layers), vec![0, 1]);
+}
+
+#[test]
+fn pad_rect_swaps_at_ninety_degrees() {
+    use ferrite::router::pad_rect;
+    let p = pad_with_size("1", 1, (10.0, 10.0), (6.0, 0.5), &["F.Cu"]);
+    let r = pad_rect(&p, 90.0);
+    assert!((r.w - 0.5).abs() < 1e-9 && (r.h - 6.0).abs() < 1e-9);
+    assert!((r.x - 9.75).abs() < 1e-9 && (r.y - 7.0).abs() < 1e-9);
+}
+
+#[test]
+fn smd_pad_blocks_only_its_own_layer() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    b.footprints.push(Footprint {
+        reference: "U1".into(),
+        at: (20.0, 15.0),
+        rot: 0.0,
+        pads: vec![pad_with_size("1", 2, (20.0, 15.0), (40.0, 12.0), &["F.Cu"])],
+        courtyard: None,
+    });
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 1, "{report:?}");
+    assert!(
+        b.segments.iter().any(|s| s.layer == "B.Cu"),
+        "must use B.Cu under the SMD pad"
+    );
+}
+
+#[test]
+fn through_hole_pad_blocks_every_layer() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    b.footprints.push(Footprint {
+        reference: "J9".into(),
+        at: (20.0, 15.0),
+        rot: 0.0,
+        pads: vec![pad_with_size("1", 2, (20.0, 15.0), (40.0, 12.0), &["*.Cu"])],
+        courtyard: None,
+    });
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 0, "{report:?}");
 }
 
 #[test]

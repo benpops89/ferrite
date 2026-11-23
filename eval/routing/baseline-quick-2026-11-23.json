@@ -1127,7 +1127,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 198983,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "+5V",
@@ -1135,7 +1135,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 106158,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "GNDPI",
@@ -1151,7 +1151,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 31113,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "+3.3V",
@@ -1247,7 +1247,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 16753,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "/io2/LIM_2",
@@ -1255,7 +1255,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 128,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "/12v_in/VBST-SW-L1",
@@ -1375,7 +1375,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "A_ENC_A{slash}5",
@@ -1423,7 +1423,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "A_PUL{slash}13",
@@ -1431,7 +1431,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "E_DIR{slash}23",
@@ -1503,7 +1503,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(D32-K)",
@@ -1511,7 +1511,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(F1-Pad1)",
@@ -1559,7 +1559,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(R30-Pad2)",
@@ -1567,7 +1567,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(R31-Pad2)",
@@ -1575,7 +1575,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(R32-Pad2)",
@@ -1583,7 +1583,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(U1-WP)",
@@ -1687,7 +1687,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 139764,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "5V",
@@ -1703,7 +1703,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 36418,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "/Power supply/V_USB",
@@ -1735,7 +1735,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "/MCU/temperature",
@@ -1879,7 +1879,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "/MCU/RX",
@@ -1887,7 +1887,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "/MCU/TX",
@@ -1895,7 +1895,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(CN1-CC1)",
@@ -1959,7 +1959,7 @@
           "routed": false,
           "failure": "start-blocked",
           "expanded": 0,
-          "closest_h": null
+          "closest_h": 0.0
         },
         {
           "net": "Net-(IC5-~{RST})",

@@ -9,7 +9,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::error::{Error, Result};
 use crate::ml::DensityModel;
-use crate::pcb::model::{Board, Rect, Segment, Via};
+use crate::pcb::model::{Board, Pad, Rect, Segment, Via};
 
 /// Routing grid pitch. Resolutions finer than this blow up memory on big boards.
 pub const GRID_MM: f64 = 0.1;
@@ -174,12 +174,8 @@ pub fn route(
             // all pads as blocked for every other net.
             grid.paint_rect(
                 &mut blocked,
-                Rect {
-                    x: pad.pos.0 - pad.size.0 / 2.0,
-                    y: pad.pos.1 - pad.size.1 / 2.0,
-                    w: pad.size.0,
-                    h: pad.size.1,
-                },
+                pad_rect(pad, fp.rot),
+                &pad_layer_indices(pad, &layers),
                 (TRACK_MM + CLEARANCE_MM) / 2.0,
             );
         }
@@ -235,12 +231,8 @@ pub fn route(
             for pad in fp.pads.iter().filter(|p| p.net_id == net_id) {
                 grid.unpaint_rect(
                     &mut net_blocked,
-                    Rect {
-                        x: pad.pos.0 - pad.size.0 / 2.0,
-                        y: pad.pos.1 - pad.size.1 / 2.0,
-                        w: pad.size.0,
-                        h: pad.size.1,
-                    },
+                    pad_rect(pad, fp.rot),
+                    &pad_layer_indices(pad, &layers),
                     (TRACK_MM + CLEARANCE_MM) / 2.0,
                 );
             }
@@ -337,6 +329,47 @@ fn is_plane_net(name: &str) -> bool {
         || name.to_ascii_uppercase().starts_with("3V3")
         || name.to_ascii_uppercase().starts_with("5V")
         || name.to_ascii_uppercase().starts_with("VCC")
+}
+
+/// Copper-layer indices a pad occupies, in the order of `layers`.
+///
+/// `*.Cu` and an empty layer list mean every routed layer. Non-copper entries
+/// such as `F.Mask` are ignored; a pad listing only non-copper layers falls
+/// back to every layer, which is the conservative choice.
+pub fn pad_layer_indices(pad: &Pad, layers: &[&str]) -> Vec<u8> {
+    let copper: Vec<&String> = pad
+        .layers
+        .iter()
+        .filter(|l| l.as_str() == "*.Cu" || l.ends_with(".Cu"))
+        .collect();
+    if copper.is_empty() || copper.iter().any(|l| l.as_str() == "*.Cu") {
+        return (0..layers.len() as u8).collect();
+    }
+    layers
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| copper.iter().any(|l| l.as_str() == **name))
+        .map(|(index, _)| index as u8)
+        .collect()
+}
+
+/// The pad's rectangle, rotated with its footprint.
+///
+/// Only quarter turns swap width and height; other angles keep the
+/// axis-aligned bounds, matching the rasterizer's approximation.
+pub fn pad_rect(pad: &Pad, footprint_rot: f64) -> Rect {
+    let swapped = ((footprint_rot.rem_euclid(360.0) / 90.0).round() as i64) % 2 != 0;
+    let (w, h) = if swapped {
+        (pad.size.1, pad.size.0)
+    } else {
+        (pad.size.0, pad.size.1)
+    };
+    Rect {
+        x: pad.pos.0 - w / 2.0,
+        y: pad.pos.1 - h / 2.0,
+        w,
+        h,
+    }
 }
 
 /// Incremental mode only touches nets that have no copper at all yet.
@@ -471,7 +504,13 @@ impl Grid {
         x >= 0 && y >= 0 && x < self.w && y < self.h
     }
 
-    fn paint_rect(&self, blocked: &mut HashSet<(i32, i32, u8)>, rect: Rect, inflate: f64) {
+    fn paint_rect(
+        &self,
+        blocked: &mut HashSet<(i32, i32, u8)>,
+        rect: Rect,
+        layers: &[u8],
+        inflate: f64,
+    ) {
         let x0 = rect.x - inflate;
         let y0 = rect.y - inflate;
         let x1 = rect.x + rect.w + inflate;
@@ -480,21 +519,26 @@ impl Grid {
         let (cx1, cy1) = self.to_cell((x1, y1));
         for y in cy0..=cy1 {
             for x in cx0..=cx1 {
-                // Pad copper blocks every layer; a via cannot pass through it.
-                for layer in 0..4u8 {
-                    blocked.insert((x, y, layer));
+                for layer in layers {
+                    blocked.insert((x, y, *layer));
                 }
             }
         }
     }
 
-    fn unpaint_rect(&self, blocked: &mut HashSet<(i32, i32, u8)>, rect: Rect, inflate: f64) {
+    fn unpaint_rect(
+        &self,
+        blocked: &mut HashSet<(i32, i32, u8)>,
+        rect: Rect,
+        layers: &[u8],
+        inflate: f64,
+    ) {
         let (cx0, cy0) = self.to_cell((rect.x - inflate, rect.y - inflate));
         let (cx1, cy1) = self.to_cell((rect.x + rect.w + inflate, rect.y + rect.h + inflate));
         for y in cy0..=cy1 {
             for x in cx0..=cx1 {
-                for layer in 0..4u8 {
-                    blocked.remove(&(x, y, layer));
+                for layer in layers {
+                    blocked.remove(&(x, y, *layer));
                 }
             }
         }
@@ -568,10 +612,11 @@ impl Grid {
         let start_cell = self.to_cell(start);
         let goal_cell = self.to_cell(goal);
         if !self.inside(start_cell) || !self.inside(goal_cell) {
+            // Finite sentinel: serde_json writes non-finite floats as null.
             return Ok(Search {
                 path: None,
                 expanded: 0,
-                closest_h: f64::INFINITY,
+                closest_h: 0.0,
                 reach_mm: 0.0,
             });
         }
