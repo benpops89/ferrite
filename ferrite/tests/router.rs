@@ -61,6 +61,16 @@ fn two_pin_board() -> Board {
     }
 }
 
+fn small_board() -> Board {
+    let mut b = two_pin_board();
+    b.outline = Some(Rect { x: 0.0, y: 0.0, w: 16.0, h: 12.0 });
+    b.footprints[0].at = (4.0, 6.0);
+    b.footprints[0].pads[0].pos = (4.0, 6.0);
+    b.footprints[1].at = (12.0, 6.0);
+    b.footprints[1].pads[0].pos = (12.0, 6.0);
+    b
+}
+
 fn opts() -> RouteOptions {
     RouteOptions::default()
 }
@@ -85,9 +95,9 @@ fn ring_around(pos: (f64, f64), net_id: i32, layers: &[&str]) -> Vec<Segment> {
 
 #[test]
 fn blocked_goal_reports_goal_blocked() {
-    let mut b = two_pin_board();
+    let mut b = small_board();
     b.nets.push(Net { id: 2, name: "OTHER".into() });
-    b.segments.extend(ring_around((32.0, 20.0), 2, &["F.Cu", "B.Cu"]));
+    b.segments.extend(ring_around((12.0, 6.0), 2, &["F.Cu", "B.Cu"]));
     let report = route(&mut b, &opts(), None).unwrap();
     assert_eq!(report.routed, 0);
     assert_eq!(report.unrouted[0].failure, FailureKind::GoalBlocked);
@@ -98,9 +108,9 @@ fn blocked_goal_reports_goal_blocked() {
 
 #[test]
 fn blocked_start_reports_start_blocked() {
-    let mut b = two_pin_board();
+    let mut b = small_board();
     b.nets.push(Net { id: 2, name: "OTHER".into() });
-    b.segments.extend(ring_around((8.0, 10.0), 2, &["F.Cu", "B.Cu"]));
+    b.segments.extend(ring_around((4.0, 6.0), 2, &["F.Cu", "B.Cu"]));
     let report = route(&mut b, &opts(), None).unwrap();
     assert_eq!(report.routed, 0);
     assert_eq!(report.unrouted[0].failure, FailureKind::StartBlocked);
@@ -108,12 +118,12 @@ fn blocked_start_reports_start_blocked() {
 
 #[test]
 fn unreachable_but_open_goal_reports_exhausted() {
-    let mut b = two_pin_board();
+    let mut b = small_board();
     b.nets.push(Net { id: 2, name: "OTHER".into() });
     for layer in ["F.Cu", "B.Cu"] {
-        for i in 0..150 {
+        for i in 0..60 {
             let y = 0.3 + i as f64 * 0.2;
-            b.segments.push(Segment { start: (20.0, y), end: (20.0, y + 0.2), width: 0.3, layer: layer.into(), net_id: 2 });
+            b.segments.push(Segment { start: (8.0, y), end: (8.0, y + 0.2), width: 0.3, layer: layer.into(), net_id: 2 });
         }
     }
     let report = route(&mut b, &opts(), None).unwrap();
@@ -233,6 +243,33 @@ fn crossing_nets_do_not_short() {
 }
 
 #[test]
+fn pad_inside_edge_clearance_still_routes() {
+    let mut b = two_pin_board();
+    b.footprints[0].at = (0.2, 10.0);
+    b.footprints[0].pads[0].pos = (0.2, 10.0);
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert_eq!(report.routed, 1, "{report:?}");
+    assert!(!b.segments.is_empty());
+}
+
+#[test]
+fn search_cap_bounds_pathological_searches() {
+    let mut b = small_board();
+    b.nets.push(Net { id: 2, name: "OTHER".into() });
+    for layer in ["F.Cu", "B.Cu"] {
+        for i in 0..60 {
+            let y = 0.3 + i as f64 * 0.2;
+            b.segments.push(Segment { start: (8.0, y), end: (8.0, y + 0.2), width: 0.3, layer: layer.into(), net_id: 2 });
+        }
+    }
+    let mut o = opts();
+    o.search_cap = 100;
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(report.unrouted.len(), 1);
+    assert_eq!(report.unrouted[0].failure, FailureKind::SearchCap);
+}
+
+#[test]
 fn routes_a_two_pin_net() {
     let mut b = two_pin_board();
     let report = route(&mut b, &opts(), None).unwrap();
@@ -283,7 +320,9 @@ fn reports_a_bottleneck_when_fully_blocked() {
             b.segments.push(Segment { start: (t, 15.0), end: (t, 25.0), width: 0.3, layer: layer.into(), net_id: 2 });
         }
     }
-    let report = route(&mut b, &opts(), None).unwrap();
+    let mut o = opts();
+    o.search_cap = 5_000_000;
+    let report = route(&mut b, &o, None).unwrap();
     assert_eq!(report.routed, 0, "should not route: {report:?}");
     assert_eq!(report.unrouted.len(), 1);
     assert_eq!(report.unrouted[0].net, "SIG");

@@ -55,6 +55,8 @@ pub struct RouteOptions {
     pub no_ml: bool,
     /// Blend factor for the density prior in the A* cost.
     pub alpha: f64,
+    /// Maximum A* states expanded for one connection before giving up.
+    pub search_cap: usize,
 }
 
 impl Default for RouteOptions {
@@ -65,6 +67,7 @@ impl Default for RouteOptions {
             only_net: None,
             no_ml: false,
             alpha: 0.2,
+            search_cap: 5_000_000,
         }
     }
 }
@@ -75,6 +78,7 @@ pub enum FailureKind {
     StartBlocked,
     GoalBlocked,
     Exhausted,
+    SearchCap,
 }
 
 impl FailureKind {
@@ -83,6 +87,7 @@ impl FailureKind {
             FailureKind::StartBlocked => "start-blocked",
             FailureKind::GoalBlocked => "goal-blocked",
             FailureKind::Exhausted => "exhausted",
+            FailureKind::SearchCap => "search-cap",
         }
     }
 }
@@ -246,7 +251,7 @@ pub fn route(
         }
 
         let tree = mst_edges(&points, &grid);
-        let mut routed_paths: Vec<Path> = Vec::new();
+        let mut routed_paths: Vec<(Path, (f64, f64), (f64, f64))> = Vec::new();
         let mut failed: Option<((f64, f64), FailureKind, f64)> = None;
         let mut expanded = 0usize;
 
@@ -258,6 +263,7 @@ pub fn route(
                 &layers,
                 heat.as_deref(),
                 opts.alpha,
+                opts.search_cap,
             )?;
             expanded += search.expanded;
             match search.path {
@@ -265,7 +271,7 @@ pub fn route(
                     for (x, y, layer) in &path.points {
                         grid.paint_point(&mut net_blocked, (*x, *y, *layer));
                     }
-                    routed_paths.push(path);
+                    routed_paths.push((path, a, b));
                 }
                 None => {
                     let start_radius = pad_escape_radius(board, a);
@@ -296,11 +302,20 @@ pub fn route(
             continue;
         }
 
-        for path in routed_paths {
+        for (path, from, to) in routed_paths {
             // Later nets must see copper routed in this run, not just the board
             // as it looked before routing started. Without this, nets short.
             grid.paint_path(&mut blocked, &path, (TRACK_MM + CLEARANCE_MM) / 2.0);
-            let (segs, vias, length) = path_to_copper(&path, net_id, &layers, grid.origin);
+            let (mut segs, vias, mut length) = path_to_copper(&path, net_id, &layers, grid.origin);
+            // Bridge a clamped endpoint back to the real pad centre.
+            if let (Some(first), Some(last)) = (path.points.first(), path.points.last()) {
+                if grid.to_cell(from) != (first.0, first.1) {
+                    stub(&mut segs, from, grid.to_mm((first.0, first.1)), layers[first.2 as usize], net_id, &mut length);
+                }
+                if grid.to_cell(to) != (last.0, last.1) {
+                    stub(&mut segs, grid.to_mm((last.0, last.1)), to, layers[last.2 as usize], net_id, &mut length);
+                }
+            }
             board.segments.extend(segs);
             report.vias += vias.len();
             board.vias.extend(vias);
@@ -318,6 +333,28 @@ pub fn route(
     }
 
     Ok(report)
+}
+
+/// Add a short copper bridge from a pad to the nearest routable grid cell.
+fn stub(
+    segs: &mut Vec<Segment>,
+    from: (f64, f64),
+    to: (f64, f64),
+    layer: &str,
+    net_id: i32,
+    length: &mut f64,
+) {
+    let d = ((to.0 - from.0).powi(2) + (to.1 - from.1).powi(2)).sqrt();
+    if d > 1e-6 {
+        segs.push(Segment {
+            start: from,
+            end: to,
+            width: TRACK_MM,
+            layer: layer.to_string(),
+            net_id,
+        });
+        *length += d;
+    }
 }
 
 fn layer_names(layers: Layers) -> Vec<&'static str> {
@@ -432,6 +469,7 @@ struct Search {
     closest_h: f64,
     /// Farthest expanded cell from the start, in millimetres.
     reach_mm: f64,
+    hit_cap: bool,
 }
 
 /// Radius of the pocket a pad's own clearance keeps free around it.
@@ -452,7 +490,9 @@ fn pad_escape_radius(board: &Board, at: (f64, f64)) -> f64 {
 fn classify_failure(search: &Search, start_radius: f64, goal_radius: f64) -> FailureKind {
     // One blocked ring is about four grid cells thick at this pitch.
     let slack = 4.0 * GRID_MM;
-    if search.expanded <= 1 || search.reach_mm <= start_radius + slack {
+    if search.hit_cap {
+        FailureKind::SearchCap
+    } else if search.expanded <= 1 || search.reach_mm <= start_radius + slack {
         FailureKind::StartBlocked
     } else if search.closest_h * GRID_MM <= goal_radius + slack {
         FailureKind::GoalBlocked
@@ -511,6 +551,10 @@ impl Grid {
 
     fn inside(&self, (x, y): (i32, i32)) -> bool {
         x >= 0 && y >= 0 && x < self.w && y < self.h
+    }
+
+    fn clamp_cell(&self, (x, y): (i32, i32)) -> (i32, i32) {
+        (x.clamp(0, self.w - 1), y.clamp(0, self.h - 1))
     }
 
     fn paint_rect(
@@ -641,18 +685,13 @@ impl Grid {
         layers: &[&str],
         heat: Option<&[f32]>,
         alpha: f64,
+        search_cap: usize,
     ) -> Result<Search> {
-        let start_cell = self.to_cell(start);
-        let goal_cell = self.to_cell(goal);
-        if !self.inside(start_cell) || !self.inside(goal_cell) {
-            // Finite sentinel: serde_json writes non-finite floats as null.
-            return Ok(Search {
-                path: None,
-                expanded: 0,
-                closest_h: 0.0,
-                reach_mm: 0.0,
-            });
-        }
+        // Pads can sit inside the edge-clearance inset that trims the routing
+        // grid. Clamp them to the nearest routable cell and bridge the gap with
+        // a short stub when committing the path, rather than refusing the net.
+        let start_cell = self.clamp_cell(self.to_cell(start));
+        let goal_cell = self.clamp_cell(self.to_cell(goal));
 
         type Key = GridKey;
 
@@ -703,6 +742,15 @@ impl Grid {
                 None => continue,
             };
             expanded += 1;
+            if expanded > search_cap {
+                return Ok(Search {
+                    path: None,
+                    expanded,
+                    closest_h,
+                    reach_mm,
+                    hit_cap: true,
+                });
+            }
             let h = self.heuristic((key.0, key.1), goal_cell);
             if h < closest_h {
                 closest_h = h;
@@ -728,6 +776,7 @@ impl Grid {
                     expanded,
                     closest_h: 0.0,
                     reach_mm,
+                    hit_cap: false,
                 });
             }
 
@@ -789,6 +838,7 @@ impl Grid {
             expanded,
             closest_h,
             reach_mm,
+            hit_cap: false,
         })
     }
 
