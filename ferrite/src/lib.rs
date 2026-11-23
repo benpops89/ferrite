@@ -15,6 +15,7 @@ pub mod placer;
 pub mod raster;
 pub mod router;
 pub mod skills;
+pub mod suite;
 pub mod compile;
 pub mod dataset;
 pub mod design;
