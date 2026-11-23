@@ -30,6 +30,35 @@ pub const MAX_ITERS: usize = 15;
 /// Copper must stay at least this far inside Edge.Cuts.
 pub const EDGE_CLEARANCE_MM: f64 = 0.3;
 
+/// Keep-out around an existing track's centreline. A new track is 0.2 mm wide,
+/// so its centreline must sit `TRACK/2 + CLEARANCE + TRACK/2` away from the
+/// other centreline for 0.2 mm of edge-to-edge clearance.
+fn track_inflation() -> f64 {
+    TRACK_MM + CLEARANCE_MM
+}
+
+/// Keep-out around a pad's copper edge: the new track's half-width plus the
+/// required edge-to-edge clearance.
+fn pad_inflation() -> f64 {
+    CLEARANCE_MM + TRACK_MM / 2.0
+}
+
+/// Keep-out around a via's centre for a new track's centreline: the via's
+/// radius, the required clearance, and the new track's half-width.
+fn via_inflation() -> f64 {
+    VIA_MM / 2.0 + CLEARANCE_MM + TRACK_MM / 2.0
+}
+
+/// Keep-out around a pad's copper edge for a new via's centre.
+fn via_pad_inflation() -> f64 {
+    VIA_MM / 2.0 + CLEARANCE_MM
+}
+
+/// Centre-to-centre keep-out between two vias.
+fn via_via_inflation() -> f64 {
+    VIA_MM + CLEARANCE_MM
+}
+
 /// A* search state: cell x, cell y, layer index, incoming heading (8 = none).
 type GridKey = (i32, i32, u8, u8);
 
@@ -414,27 +443,91 @@ enum JobState {
 }
 
 /// Paint the board's existing copper and pads into a fresh obstacle set.
-fn build_blocked(board: &Board, grid: &Grid, layers: &[&str]) -> HashSet<(i32, i32, u8)> {
+///
+/// `exclude_net` is the net currently being routed: its own pads and copper are
+/// legal to touch. Building the set from scratch per net (rather than removing
+/// one net's geometry from a shared set) matters at fine pitch, where a pad's
+/// inflated keep-out overlaps its neighbour's: unpainting would erase the
+/// neighbour's keep-out too.
+fn build_blocked(
+    board: &Board,
+    grid: &Grid,
+    layers: &[&str],
+    exclude_net: Option<i32>,
+) -> HashSet<(i32, i32, u8)> {
+    let keep = |net_id: i32| exclude_net != Some(net_id);
     let mut blocked = HashSet::new();
-    for seg in &board.segments {
+    for seg in board.segments.iter().filter(|s| keep(s.net_id)) {
         let layer_index = layers.iter().position(|l| *l == seg.layer).unwrap_or(0) as u8;
         grid.paint_segment(
             &mut blocked,
             seg.start,
             seg.end,
             layer_index,
-            (TRACK_MM + CLEARANCE_MM) / 2.0,
+            track_inflation(),
         );
     }
     for fp in &board.footprints {
-        for pad in &fp.pads {
+        for pad in fp.pads.iter().filter(|p| keep(p.net_id)) {
             grid.paint_rect(
                 &mut blocked,
                 pad_rect(pad, fp.rot),
                 &pad_layer_indices(pad, layers),
-                (TRACK_MM + CLEARANCE_MM) / 2.0,
+                pad_inflation(),
             );
         }
+    }
+    // Vias are through-hole: block every routed layer around their copper.
+    let copper_layers: Vec<u8> = (0..layers.len() as u8).collect();
+    for via in board.vias.iter().filter(|v| keep(v.net_id)) {
+        grid.paint_rect(
+            &mut blocked,
+            Rect { x: via.at.0, y: via.at.1, w: 0.0, h: 0.0 },
+            &copper_layers,
+            via_inflation(),
+        );
+    }
+    blocked
+}
+
+/// Cells where a new via on `net_id` would violate clearance to foreign copper.
+///
+/// A via is bigger than a track, so a cell that is legal for a track may be
+/// illegal for a layer change. Kept separate from `build_blocked` so A* can
+/// allow tracks through a cell while forbidding a via there.
+fn build_via_blocked(
+    board: &Board,
+    grid: &Grid,
+    net_id: i32,
+) -> HashSet<(i32, i32)> {
+    let mut blocked = HashSet::new();
+    for fp in &board.footprints {
+        for pad in &fp.pads {
+            if pad.net_id == net_id {
+                continue;
+            }
+            grid.paint_rect_cells(
+                &mut blocked,
+                pad_rect(pad, fp.rot),
+                via_pad_inflation(),
+            );
+        }
+    }
+    for seg in &board.segments {
+        if seg.net_id == net_id {
+            continue;
+        }
+        grid.paint_segment_cells(&mut blocked, seg.start, seg.end, via_inflation());
+    }
+    for via in &board.vias {
+        if via.net_id == net_id {
+            continue;
+        }
+        grid.paint_rect_cells(
+            &mut blocked,
+            Rect { x: via.at.0, y: via.at.1, w: 0.0, h: 0.0 },
+            via_via_inflation(),
+        );
     }
     blocked
 }
@@ -488,16 +581,12 @@ fn route_jobs(
     states: &mut [Option<JobState>],
     penalty: Option<&[f32]>,
 ) -> Result<()> {
-    let mut blocked = build_blocked(board, grid, layers);
     for (index, job) in jobs.iter().enumerate() {
         if !selected.contains(&job.1) {
             continue;
         }
-        let state = route_job(board, grid, &blocked, layers, heat, opts, penalty, job)?;
+        let state = route_job(board, grid, layers, heat, opts, penalty, job)?;
         if let JobState::Routed { paths, .. } = &state {
-            for (path, _, _) in paths {
-                grid.paint_path(&mut blocked, path, (TRACK_MM + CLEARANCE_MM) / 2.0);
-            }
             commit_paths(board, grid, layers, job.1, paths);
         }
         states[index] = Some(state);
@@ -509,7 +598,6 @@ fn route_jobs(
 fn route_job(
     board: &Board,
     grid: &Grid,
-    blocked: &HashSet<(i32, i32, u8)>,
     layers: &[&str],
     heat: Option<&[f32]>,
     opts: &RouteOptions,
@@ -517,28 +605,9 @@ fn route_job(
     job: &NetJob,
 ) -> Result<JobState> {
     let (_, net_id, points) = job;
-    let mut net_blocked = blocked.clone();
-    // Same-net copper and pads are always usable.
-    for fp in &board.footprints {
-        for pad in fp.pads.iter().filter(|p| p.net_id == *net_id) {
-            grid.unpaint_rect(
-                &mut net_blocked,
-                pad_rect(pad, fp.rot),
-                &pad_layer_indices(pad, layers),
-                (TRACK_MM + CLEARANCE_MM) / 2.0,
-            );
-        }
-    }
-    for seg in board.segments.iter().filter(|s| s.net_id == *net_id) {
-        let layer_index = layers.iter().position(|l| *l == seg.layer).unwrap_or(0) as u8;
-        grid.unpaint_segment(
-            &mut net_blocked,
-            seg.start,
-            seg.end,
-            layer_index,
-            (TRACK_MM + CLEARANCE_MM) / 2.0,
-        );
-    }
+    let mut net_blocked = build_blocked(board, grid, layers, Some(*net_id));
+    // A cell legal for a 0.2 mm track may be too small for a 0.5 mm via.
+    let via_blocked = build_via_blocked(board, grid, *net_id);
 
     let tree = mst_edges(points, grid);
     let mut routed_paths: RoutedPaths = Vec::new();
@@ -548,6 +617,7 @@ fn route_job(
             a,
             b,
             &net_blocked,
+            &via_blocked,
             layers,
             heat,
             opts.alpha,
@@ -743,7 +813,7 @@ fn pad_escape_radius(board: &Board, at: (f64, f64)) -> f64 {
         .iter()
         .flat_map(|fp| fp.pads.iter())
         .filter(|p| (p.pos.0 - at.0).abs() < 1e-6 && (p.pos.1 - at.1).abs() < 1e-6)
-        .map(|p| p.size.0.max(p.size.1) / 2.0 + (TRACK_MM + CLEARANCE_MM) / 2.0)
+        .map(|p| p.size.0.max(p.size.1) / 2.0 + pad_inflation())
         .fold(0.0, f64::max)
 }
 
@@ -752,8 +822,10 @@ fn pad_escape_radius(board: &Board, at: (f64, f64)) -> f64 {
 /// A start that never leaves its own pad pocket is blocked; a search that gets
 /// within a goal pad's pocket but not to the pad is blocked at the goal.
 fn classify_failure(search: &Search, start_radius: f64, goal_radius: f64) -> FailureKind {
-    // One blocked ring is about four grid cells thick at this pitch.
-    let slack = 4.0 * GRID_MM;
+    // Copper that walls a search off is inflated by `track_inflation()`, so the
+    // closest reachable cell can be that far outside the pad's own pocket. Add
+    // one grid cell for quantisation.
+    let slack = track_inflation() + GRID_MM;
     if search.hit_cap {
         FailureKind::SearchCap
     } else if search.expanded <= 1 || search.reach_mm <= start_radius + slack {
@@ -834,31 +906,53 @@ impl Grid {
         let y1 = rect.y + rect.h + inflate;
         let (cx0, cy0) = self.to_cell((x0, y0));
         let (cx1, cy1) = self.to_cell((x1, y1));
+        // Block cells strictly inside the keep-out. A cell centre exactly on
+        // the boundary sits at exactly the required clearance, which is legal —
+        // and at fine pitch (0.4 mm QFN) it is the only lane out of a pad.
+        const EPS: f64 = 1e-6;
         for y in cy0..=cy1 {
             for x in cx0..=cx1 {
-                for layer in layers {
-                    blocked.insert((x, y, *layer));
+                let (mx, my) = self.to_mm((x, y));
+                if mx > x0 + EPS
+                    && mx < x1 - EPS
+                    && my > y0 + EPS
+                    && my < y1 - EPS
+                {
+                    for layer in layers {
+                        blocked.insert((x, y, *layer));
+                    }
                 }
             }
         }
     }
 
-    fn unpaint_rect(
+    /// Layer-agnostic pad keep-out, used for via-placement legality.
+    fn paint_rect_cells(
         &self,
-        blocked: &mut HashSet<(i32, i32, u8)>,
+        blocked: &mut HashSet<(i32, i32)>,
         rect: Rect,
-        layers: &[u8],
         inflate: f64,
     ) {
         let (cx0, cy0) = self.to_cell((rect.x - inflate, rect.y - inflate));
         let (cx1, cy1) = self.to_cell((rect.x + rect.w + inflate, rect.y + rect.h + inflate));
         for y in cy0..=cy1 {
             for x in cx0..=cx1 {
-                for layer in layers {
-                    blocked.remove(&(x, y, *layer));
-                }
+                blocked.insert((x, y));
             }
         }
+    }
+
+    /// Layer-agnostic track keep-out, used for via-placement legality.
+    fn paint_segment_cells(
+        &self,
+        blocked: &mut HashSet<(i32, i32)>,
+        start: (f64, f64),
+        end: (f64, f64),
+        inflate: f64,
+    ) {
+        self.for_each_segment_cell(start, end, inflate, |x, y| {
+            blocked.insert((x, y));
+        });
     }
 
     fn paint_segment(
@@ -871,19 +965,6 @@ impl Grid {
     ) {
         self.for_each_segment_cell(start, end, inflate, |x, y| {
             blocked.insert((x, y, layer));
-        });
-    }
-
-    fn unpaint_segment(
-        &self,
-        blocked: &mut HashSet<(i32, i32, u8)>,
-        start: (f64, f64),
-        end: (f64, f64),
-        layer: u8,
-        inflate: f64,
-    ) {
-        self.for_each_segment_cell(start, end, inflate, |x, y| {
-            blocked.remove(&(x, y, layer));
         });
     }
 
@@ -967,30 +1048,6 @@ impl Grid {
         ripped
     }
 
-    /// Paint a routed path and its clearance into a running obstacle set.
-    fn paint_path(&self, blocked: &mut HashSet<(i32, i32, u8)>, path: &Path, inflate: f64) {
-        let radius = (inflate / GRID_MM).ceil() as i32;
-        let all_layers: Vec<u8> = (0..4u8).collect();
-        for (i, &(x, y, layer)) in path.points.iter().enumerate() {
-            let via = (i > 0 && path.points[i - 1].2 != layer)
-                || (i + 1 < path.points.len() && path.points[i + 1].2 != layer);
-            let layers: &[u8] = if via {
-                &all_layers
-            } else {
-                std::slice::from_ref(&layer)
-            };
-            for dy in -radius..=radius {
-                for dx in -radius..=radius {
-                    if self.inside((x + dx, y + dy)) {
-                        for l in layers {
-                            blocked.insert((x + dx, y + dy, *l));
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     fn paint_point(&self, blocked: &mut HashSet<(i32, i32, u8)>, cell: (i32, i32, u8)) {
         blocked.insert(cell);
     }
@@ -1005,16 +1062,22 @@ impl Grid {
         let (x0, y0) = self.to_cell(start);
         let (x1, y1) = self.to_cell(end);
         let radius = (inflate / GRID_MM).ceil() as i32;
-        let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
-        for step in 0..=steps {
-            let t = step as f64 / steps as f64;
-            let x = x0 + ((x1 - x0) as f64 * t).round() as i32;
-            let y = y0 + ((y1 - y0) as f64 * t).round() as i32;
-            for dy in -radius..=radius {
-                for dx in -radius..=radius {
-                    if self.inside((x + dx, y + dy)) {
-                        f(x + dx, y + dy);
-                    }
+        // Block cells whose centre is strictly inside the inflated centreline.
+        // A centre exactly `inflate` away is at exactly the required clearance,
+        // which must stay legal: parallel escape lanes from 0.4 mm-pitch pads
+        // sit exactly at that distance.
+        const EPS: f64 = 1e-6;
+        let min_x = x0.min(x1) - radius;
+        let max_x = x0.max(x1) + radius;
+        let min_y = y0.min(y1) - radius;
+        let max_y = y0.max(y1) + radius;
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                if !self.inside((x, y)) {
+                    continue;
+                }
+                if point_segment_distance(self.to_mm((x, y)), start, end) < inflate - EPS {
+                    f(x, y);
                 }
             }
         }
@@ -1026,6 +1089,7 @@ impl Grid {
         start: (f64, f64),
         goal: (f64, f64),
         blocked: &HashSet<(i32, i32, u8)>,
+        via_blocked: &HashSet<(i32, i32)>,
         layers: &[&str],
         heat: Option<&[f32]>,
         alpha: f64,
@@ -1130,8 +1194,11 @@ impl Grid {
                 });
             }
 
-            // Same cell, different layer: a via.
-            if layers.len() > 1 && !blocked.contains(&(key.0, key.1, key.2)) {
+            // Same cell, different layer: a via. Only where a via fits.
+            if layers.len() > 1
+                && !blocked.contains(&(key.0, key.1, key.2))
+                && !via_blocked.contains(&(key.0, key.1))
+            {
                 for layer in 0..layers.len() as u8 {
                     if layer == key.2 || blocked.contains(&(key.0, key.1, layer)) {
                         continue;
@@ -1314,7 +1381,19 @@ pub fn path_to_copper(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_plane_net, Grid};
+    use super::{is_plane_net, pad_inflation, track_inflation, Grid};
+
+    #[test]
+    fn clearance_inflation_is_per_obstacle_type() {
+        // Two 0.2 mm tracks need 0.4 mm centre-to-centre for 0.2 mm edge
+        // clearance; a track needs only 0.3 mm from a pad's copper edge.
+        assert_eq!(track_inflation(), 0.4);
+        assert!(
+            (pad_inflation() - 0.3).abs() < 1e-9,
+            "pad inflation {}",
+            pad_inflation()
+        );
+    }
 
     #[test]
     fn rip_near_removes_only_nearby_added_copper() {
@@ -1346,3 +1425,5 @@ mod tests {
         }
     }
 }
+
+

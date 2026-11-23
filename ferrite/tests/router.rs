@@ -158,7 +158,7 @@ fn smd_pad_blocks_only_its_own_layer() {
         reference: "U1".into(),
         at: (20.0, 15.0),
         rot: 0.0,
-        pads: vec![pad_with_size("1", 2, (20.0, 15.0), (40.0, 12.0), &["F.Cu"])],
+        pads: vec![pad_with_size("1", 2, (20.0, 15.0), (20.0, 12.0), &["F.Cu"])],
         courtyard: None,
     });
     let report = route(&mut b, &opts(), None).unwrap();
@@ -479,6 +479,7 @@ fn routed_output_reparses() {
 }
 
 #[test]
+#[allow(clippy::assertions_on_constants)]
 fn via_geometry_meets_kicad_minimums() {
     assert!(
         ferrite::router::VIA_MM >= 0.5,
