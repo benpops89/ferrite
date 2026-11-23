@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "board_root": "../../sinter/boards",
+  "boards": [
+    {"name": "board_011_000", "class": "sparse", "notes": "2 nets"},
+    {"name": "board_050_000", "class": "sparse", "notes": "1 net"},
+    {"name": "board_052_000", "class": "sparse", "notes": "2 nets"},
+    {"name": "board_028_000", "class": "sparse", "notes": "4 nets"},
+    {"name": "board_000_000", "class": "typical", "notes": "19 nets, 1.5 s"},
+    {"name": "board_012_000", "class": "typical", "notes": "36 nets, 1.1 s"},
+    {"name": "board_024_000", "class": "typical", "notes": "27 nets, 5.2 s"},
+    {"name": "board_091_000", "class": "typical", "notes": "28 nets, 3.7 s"},
+    {"name": "board_095_000", "class": "known-partial", "notes": "14 unrouted"},
+    {"name": "board_044_000", "class": "known-partial", "notes": "7 unrouted"},
+    {"name": "board_007_000", "class": "known-partial", "notes": "1 unrouted"},
+    {"name": "board_085_000", "class": "known-partial", "notes": "1 unrouted"}
+  ]
+}

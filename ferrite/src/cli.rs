@@ -68,6 +68,24 @@ pub enum Command {
         no_ml: bool,
     },
 
+    /// Run a routing benchmark over a board manifest
+    RouteSuite {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, value_enum, default_value_t = Layers::Two)]
+        layers: Layers,
+        #[arg(long)]
+        no_ml: bool,
+        #[arg(long, default_value_t = 120_000)]
+        timeout_ms: u64,
+        #[arg(long, default_value_t = 30_000)]
+        route_budget_ms: u64,
+    },
+
     /// Run kicad-cli DRC and report pass/fail
     Gate {
         #[arg(long)]

@@ -59,6 +59,24 @@ fn dispatch(args: Cli) -> Result<()> {
             net,
             no_ml,
         } => cmd_route(&r#in, out.as_deref(), layers, incremental, net, no_ml, args.json),
+        Command::RouteSuite {
+            manifest,
+            baseline,
+            out,
+            layers,
+            no_ml,
+            timeout_ms,
+            route_budget_ms,
+        } => cmd_route_suite(
+            &manifest,
+            baseline.as_deref(),
+            out.as_deref(),
+            layers,
+            no_ml,
+            timeout_ms,
+            route_budget_ms,
+            args.json,
+        ),
         Command::Gate { r#in } => cmd_gate(&r#in, args.json),
         Command::Export { r#in, out } => cmd_export(&r#in, &out, args.json),
         Command::Parts { command } => match command {
@@ -335,6 +353,77 @@ fn cmd_route(
                 u.net, u.bottleneck.0, u.bottleneck.1
             );
         }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_route_suite(
+    manifest: &std::path::Path,
+    baseline: Option<&std::path::Path>,
+    out: Option<&std::path::Path>,
+    layers: cli::Layers,
+    no_ml: bool,
+    timeout_ms: u64,
+    retry_budget_ms: u64,
+    json: bool,
+) -> Result<()> {
+    let commit = std::process::Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+    let command = std::env::args().collect::<Vec<_>>().join(" ");
+    let opts = suite::SuiteOptions {
+        layers: match layers {
+            cli::Layers::Two | cli::Layers::Any => router::Layers::Two,
+            cli::Layers::Four => router::Layers::Four,
+        },
+        no_ml,
+        timeout_ms,
+        retry_budget_ms,
+        commit,
+        command,
+    };
+    let report = suite::run(manifest, &opts)?;
+    let text = serde_json::to_string_pretty(&report)?;
+    if let Some(path) = out {
+        std::fs::write(path, &text)?;
+    }
+
+    if let Some(base_path) = baseline {
+        let base_text = std::fs::read_to_string(base_path)?;
+        let base: suite::SuiteReport = serde_json::from_str(&base_text)?;
+        for old in &base.boards {
+            if let Some(new) = report.boards.iter().find(|b| b.name == old.name) {
+                let delta = new.wirelength_mm - old.wirelength_mm;
+                if delta.abs() > 1e-6 {
+                    eprintln!("{}: wirelength {:+.2} mm", new.name, delta);
+                }
+            }
+        }
+        let violations = suite::compare(&report, &base);
+        if !violations.is_empty() {
+            for violation in &violations {
+                eprintln!("gate: {violation}");
+            }
+            std::process::exit(1);
+        }
+    }
+
+    if json {
+        println!("{text}");
+    } else {
+        println!(
+            "{} boards: {} fully routed, {} unrouted nets, p90 {} ms",
+            report.summary.boards,
+            report.summary.fully_routed,
+            report.summary.unrouted_nets,
+            report.summary.runtime_p90_ms
+        );
     }
     Ok(())
 }
