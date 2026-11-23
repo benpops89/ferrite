@@ -182,10 +182,11 @@ Failure kind is derived from the search, not the straight-line probe:
 
 - `start-blocked` / `goal-blocked`: the pad cell or its immediate ring is fully
   blocked on every layer.
-- `exhausted`: A* explored the reachable region without reaching the goal and
-  stopped below the cell cap.
-- `cell-cap`: A* hit `MAX_CELLS`.
+- `exhausted`: A* explored the reachable region without reaching the goal.
 - `timeout`: the board budget was hit.
+
+There is no A* expansion cap today (`MAX_CELLS` is the board-size limit raised in
+`Grid::new`), so there is no `cell-cap` kind.
 
 `closest_reach` stays as a human hint but is no longer the classifier. The census
 script groups failures by kind and by distance-from-pad bands (0–1 mm, 1–3 mm,
@@ -257,8 +258,9 @@ Then, while the board is not fully routed, the budget remains, and passes remain
    copper added during this `route()` call is rip-able: pre-existing board copper
    (including `--incremental` copper) is never removed, and the undo log records
    each added segment/via with its net so a retry cannot orphan them.
-3. Re-route the ripped nets with an added congestion penalty on cells that were
-   used in the previous pass, then retry the failed net.
+3. Route the failed net first through the freed cells, then re-route the ripped
+   nets with an added congestion penalty on cells that were used in the previous
+   pass.
 4. Stop at `max_passes` (default 3) or when a pass does not reduce the unrouted
    count, and keep the best pass by (unrouted count, then wirelength).
 
