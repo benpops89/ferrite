@@ -164,7 +164,6 @@ fn cmd_place(
 
     for fp in &board.footprints {
         pcb::write::set_footprint_at(&mut forms, &fp.reference, fp.at.0, fp.at.1, fp.rot)?;
-        pcb::write::rewrite_pad_offsets(&mut forms, &fp.reference)?;
     }
 
     if let Some(out_path) = out {

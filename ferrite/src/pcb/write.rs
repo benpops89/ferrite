@@ -4,10 +4,15 @@
 //! its original input text, so a round-trip never reformats the board.
 
 use crate::error::{Error, Result};
-use crate::pcb::model::{rotate, Segment, Via};
+use crate::pcb::model::{Segment, Via};
 use crate::pcb::sexp::Node;
 
 /// Set the `(at x y rot)` node of the footprint with reference designator `reference`.
+///
+/// KiCad stores each pad's angle as an absolute board angle, while its `(at dx
+/// dy)` offset stays local to the footprint. Rotating a footprint therefore
+/// has to shift every pad's angle by the same delta; otherwise KiCad rotates
+/// the pad positions but leaves the copper shapes unrotated.
 pub fn set_footprint_at(
     forms: &mut [Node],
     reference: &str,
@@ -18,6 +23,28 @@ pub fn set_footprint_at(
     let root = root_mut(forms)?;
     let footprint = find_footprint_mut(root, reference)
         .ok_or_else(|| Error::msg(format!("no footprint with reference `{reference}`")))?;
+
+    let old_rot = footprint
+        .find("at")
+        .and_then(|at| at.arg_f64(2))
+        .unwrap_or(0.0);
+    let delta = rot - old_rot;
+    if delta != 0.0 {
+        for pad in footprint.find_all_mut("pad") {
+            let Some(at) = pad.find_mut("at") else {
+                continue;
+            };
+            let px = at.arg_f64(0).unwrap_or(0.0);
+            let py = at.arg_f64(1).unwrap_or(0.0);
+            let pa = at.arg_f64(2).unwrap_or(0.0);
+            *at = Node::List(vec![
+                Node::Atom("at".into()),
+                Node::Atom(fmt(px)),
+                Node::Atom(fmt(py)),
+                Node::Atom(fmt((pa + delta).rem_euclid(360.0))),
+            ]);
+        }
+    }
 
     let at = Node::List(vec![
         Node::Atom("at".into()),
@@ -144,31 +171,6 @@ pub fn bind_pads(
         } else if let Node::List(items) = pad {
             items.push(net_node);
         }
-    }
-    Ok(())
-}
-
-/// Rotate a footprint's pad offsets so the written file stays self-consistent.
-pub fn rewrite_pad_offsets(forms: &mut [Node], reference: &str) -> Result<()> {
-    let root = root_mut(forms)?;
-    let footprint = find_footprint_mut(root, reference)
-        .ok_or_else(|| Error::msg(format!("no footprint with reference `{reference}`")))?;
-    let rot = footprint
-        .find("at")
-        .and_then(|at| at.arg_f64(2))
-        .unwrap_or(0.0);
-    if rot == 0.0 {
-        return Ok(());
-    }
-    let pads = footprint.find_all_mut("pad");
-    for pad in pads {
-        let Some(at) = pad.find_mut("at") else {
-            continue;
-        };
-        let x = at.arg_f64(0).unwrap_or(0.0);
-        let y = at.arg_f64(1).unwrap_or(0.0);
-        let (rx, ry) = rotate((x, y), -rot);
-        *at = xy_list("at", (rx, ry));
     }
     Ok(())
 }

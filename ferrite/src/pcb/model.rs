@@ -310,13 +310,24 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
 fn parse_courtyard(node: &Node) -> Option<Rect> {
     let mut extents: Option<(f64, f64, f64, f64)> = None;
 
-    for line in node.find_all("fp_line") {
-        let layer = line.find("layer").and_then(|l| l.arg_atom(0))?;
+    // Courtyards appear as either an `fp_rect` or four `fp_line` edges.
+    for shape in node
+        .find_all("fp_line")
+        .into_iter()
+        .chain(node.find_all("fp_rect"))
+    {
+        let Some(layer) = shape.find("layer").and_then(|l| l.arg_atom(0)) else {
+            continue;
+        };
         if layer != "F.CrtYd" && layer != "B.CrtYd" {
             continue;
         }
-        let start = parse_xy(line.find("start"), "courtyard start").ok()?;
-        let end = parse_xy(line.find("end"), "courtyard end").ok()?;
+        let (Ok(start), Ok(end)) = (
+            parse_xy(shape.find("start"), "courtyard start"),
+            parse_xy(shape.find("end"), "courtyard end"),
+        ) else {
+            continue;
+        };
         for (x, y) in [start, end] {
             extents = Some(match extents {
                 None => (x, y, x, y),
