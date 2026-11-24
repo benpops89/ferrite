@@ -21,7 +21,7 @@ fn new_writes_board_and_netlist() {
 
     let board = std::fs::read_to_string(&out).unwrap();
     assert!(board.contains("(kicad_pcb"));
-    assert!(board.contains("(reference J1)") || board.contains("(fp_text reference J1"));
+    assert!(board.contains("(fp_text reference \"J1\""));
     let md = std::fs::read_to_string(dir.join("NETLIST.md")).unwrap();
     assert!(md.contains("| Ref | Pad | Net |"));
 }

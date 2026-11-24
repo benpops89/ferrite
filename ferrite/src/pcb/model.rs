@@ -355,7 +355,10 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
         rot,
         pads,
         courtyard: parse_courtyard(node),
-        dnp: node.find("dnp").and_then(|n| n.arg_atom(0)) == Some("yes"),
+        dnp: node
+            .find_all("attr")
+            .iter()
+            .any(|a| a.args().iter().filter_map(Node::atom).any(|x| x == "dnp")),
     })
 }
 

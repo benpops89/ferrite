@@ -285,16 +285,25 @@ fn instantiate(
         Node::Atom(fmt(at.1)),
         Node::Atom("0".into()),
     ]));
-    if part.is_hand_soldered() {
-        out.push(list(&["dnp", "yes"]));
-    }
-
     for node in footprint.iter().skip(2) {
         match node.head() {
             // Library-only nodes. They are valid in a standalone `.kicad_mod`
             // but illegal inside a board's `(footprint ...)`: KiCad 10 refuses
             // to load the board when `generator_version` is present.
             Some("version") | Some("generator") | Some("generator_version") => {}
+            // KiCad 10 stores DNP as an `attr` atom, not `(dnp yes)`.
+            Some("attr") => {
+                let mut attr = match node {
+                    Node::List(items) => items.clone(),
+                    Node::Atom(_) => continue,
+                };
+                if part.is_hand_soldered()
+                    && !attr.iter().filter_map(Node::atom).any(|a| a == "dnp")
+                {
+                    attr.push(Node::Atom("dnp".into()));
+                }
+                out.push(Node::List(attr));
+            }
             // Drop library text; write real reference/value text instead.
             Some("fp_text") => {
                 match node.arg_atom(0) {
@@ -314,12 +323,12 @@ fn instantiate(
                 match property.get(1).and_then(Node::atom) {
                     Some("Reference") => {
                         if let Some(slot) = property.get_mut(2) {
-                            *slot = Node::Atom(part.reference.clone());
+                            *slot = Node::quoted(&part.reference);
                         }
                     }
                     Some("Value") => {
                         if let Some(slot) = property.get_mut(2) {
-                            *slot = Node::Atom(bin_part.value.clone());
+                            *slot = Node::quoted(&bin_part.value);
                         }
                     }
                     _ => {}
@@ -353,10 +362,14 @@ fn instantiate(
         }
     }
 
+    if part.is_hand_soldered() && !out.iter().any(|n| n.head() == Some("attr")) {
+        out.push(list(&["attr", "dnp"]));
+    }
+
     out.push(Node::List(vec![
         Node::Atom("property".into()),
         Node::Atom("LCSC".into()),
-        Node::Atom(bin_part.lcsc.clone()),
+        Node::quoted(&bin_part.lcsc),
         list(&["at", "0", "0", "0"]),
         list(&["layer", "F.Fab"]),
         list(&["hide", "yes"]),
@@ -369,7 +382,7 @@ fn reference_text(part: &crate::design::PartSpec) -> Node {
     Node::List(vec![
         Node::Atom("fp_text".into()),
         Node::Atom("reference".into()),
-        Node::Atom(part.reference.clone()),
+        Node::quoted(&part.reference),
         Node::List(vec![
             Node::Atom("at".into()),
             Node::Atom("0".into()),
@@ -398,7 +411,7 @@ fn value_text(bin_part: &BinPart) -> Node {
     Node::List(vec![
         Node::Atom("fp_text".into()),
         Node::Atom("value".into()),
-        Node::Atom(bin_part.value.clone()),
+        Node::quoted(&bin_part.value),
         Node::List(vec![
             Node::Atom("at".into()),
             Node::Atom("0".into()),

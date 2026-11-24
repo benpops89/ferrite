@@ -99,7 +99,11 @@ pub fn bom_lines(root: &Node) -> Vec<BomLine> {
 
     let mut groups: BTreeMap<(String, String, String), Vec<String>> = BTreeMap::new();
     for fp in root.find_all("footprint") {
-        if fp.find("dnp").and_then(|n| n.arg_atom(0)) == Some("yes") {
+        if fp
+            .find_all("attr")
+            .iter()
+            .any(|a| a.args().iter().filter_map(Node::atom).any(|x| x == "dnp"))
+        {
             continue;
         }
         let Some(reference) = property(fp, "Reference").or_else(|| fp_text(fp, "reference")) else {

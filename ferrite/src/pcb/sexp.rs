@@ -65,6 +65,12 @@ impl Node {
         }
     }
 
+    /// An atom that must be written as a quoted string (a property value, for
+    /// example: `27` is a number token and KiCad expects a string there).
+    pub fn quoted(text: &str) -> Self {
+        Node::Atom(format!("{QUOTED}{text}"))
+    }
+
     /// Children after the head atom.
     pub fn args(&self) -> &[Node] {
         match self {
