@@ -88,3 +88,12 @@ fn run_export_reports_produced_files() {
     );
     assert!(report.is_ok(), "export failed: {:?}", report.err());
 }
+
+#[test]
+fn cpl_is_front_only_and_skips_dnp() {
+    let jobs = export_plan(Path::new("board.kicad_pcb"), Path::new("/tmp/fab"));
+    let pos = jobs.iter().find(|j| j.kind == FabJob::Position).unwrap();
+    assert!(pos.args.iter().any(|a| a == "--side"));
+    assert!(pos.args.iter().any(|a| a == "front"));
+    assert!(pos.args.iter().any(|a| a == "--exclude-dnp"));
+}
