@@ -80,3 +80,20 @@ fn module_and_footprint_nodes_are_each_counted_once() {
     let refs: Vec<&str> = board.footprints.iter().map(|f| f.reference.as_str()).collect();
     assert_eq!(refs, vec!["U1", "U2"]);
 }
+
+#[test]
+fn parses_keepout_zones() {
+    let text = r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+      (setup (pad_to_mask_clearance 0))
+      (net 0 "") (net 1 "GND")
+      (gr_rect (start 0 0) (end 20 20) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts"))
+      (zone (net 1) (net_name "GND") (layer "F.Cu")
+        (keepout (tracks not_allowed) (vias not_allowed))
+        (polygon (pts (xy 1 1) (xy 5 1) (xy 5 5) (xy 1 5)))))"#;
+    let board = parse_board(&sexp::parse(text).unwrap()).unwrap();
+    assert_eq!(board.keepouts.len(), 1);
+    assert_eq!(board.keepouts[0].layer, "F.Cu");
+    assert!(board.keepouts[0].tracks && board.keepouts[0].vias);
+    assert_eq!(board.keepouts[0].points.len(), 4);
+}

@@ -27,6 +27,7 @@ fn board_with_pad_at(cx: f64, cy: f64) -> Board {
         }],
         segments: vec![],
         vias: vec![],
+        keepouts: Vec::new(),
     }
 }
 

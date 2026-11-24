@@ -706,6 +706,14 @@ fn build_blocked(
             track_to_via_keepout(net_id, via.net_id, via.size, fine),
         );
     }
+    for keepout in &board.keepouts {
+        if !keepout.tracks {
+            continue;
+        }
+        if let Some(layer_index) = layers.iter().position(|l| *l == keepout.layer) {
+            grid.paint_polygon(&mut blocked, &keepout.points, layer_index as u8);
+        }
+    }
     blocked
 }
 
@@ -1508,6 +1516,70 @@ impl Grid {
 
     fn to_mm(&self, (x, y): (i32, i32)) -> (f64, f64) {
         (self.origin.0 + x as f64 * GRID_MM, self.origin.1 + y as f64 * GRID_MM)
+    }
+
+    /// Cells whose grid point lies inside a polygon (even-odd rule).
+    fn polygon_cells(&self, points: &[(f64, f64)]) -> Vec<(i32, i32)> {
+        if points.len() < 3 {
+            return Vec::new();
+        }
+        let pts: Vec<(f64, f64)> = points
+            .iter()
+            .map(|(x, y)| {
+                (
+                    (x - self.origin.0) / GRID_MM,
+                    (y - self.origin.1) / GRID_MM,
+                )
+            })
+            .collect();
+        let min_y = pts
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::INFINITY, f64::min)
+            .floor() as i32;
+        let max_y = pts
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::NEG_INFINITY, f64::max)
+            .ceil() as i32;
+        let mut cells = Vec::new();
+        for y in min_y..=max_y {
+            let scan = y as f64;
+            let mut xs = Vec::new();
+            for i in 0..pts.len() {
+                let (x1, y1) = pts[i];
+                let (x2, y2) = pts[(i + 1) % pts.len()];
+                if (y1 <= scan) != (y2 <= scan) {
+                    let t = (scan - y1) / (y2 - y1);
+                    xs.push(x1 + t * (x2 - x1));
+                }
+            }
+            xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+            for pair in xs.chunks(2) {
+                if pair.len() < 2 {
+                    break;
+                }
+                let start = pair[0].ceil() as i32;
+                let end = pair[1].floor() as i32;
+                for x in start..=end {
+                    if self.inside((x, y)) {
+                        cells.push((x, y));
+                    }
+                }
+            }
+        }
+        cells
+    }
+
+    fn paint_polygon(
+        &self,
+        blocked: &mut HashSet<(i32, i32, u8)>,
+        points: &[(f64, f64)],
+        layer: u8,
+    ) {
+        for (x, y) in self.polygon_cells(points) {
+            blocked.insert((x, y, layer));
+        }
     }
 
     fn inside(&self, (x, y): (i32, i32)) -> bool {

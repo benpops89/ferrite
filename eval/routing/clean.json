@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "board_root": "../../sinter/boards",
+  "boards": [
+    {
+      "name": "board_407_000",
+      "class": "clean",
+      "notes": "10 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_285_000",
+      "class": "clean",
+      "notes": "11 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_158_000",
+      "class": "clean",
+      "notes": "17 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_478_000",
+      "class": "clean",
+      "notes": "19 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_028_000",
+      "class": "clean",
+      "notes": "21 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_268_000",
+      "class": "clean",
+      "notes": "23 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_231_000",
+      "class": "clean",
+      "notes": "23 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_537_000",
+      "class": "clean",
+      "notes": "24 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_086_000",
+      "class": "clean",
+      "notes": "25 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_146_000",
+      "class": "clean",
+      "notes": "30 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_139_000",
+      "class": "clean",
+      "notes": "31 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_239_000",
+      "class": "clean",
+      "notes": "35 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_282_000",
+      "class": "clean",
+      "notes": "36 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_483_000",
+      "class": "clean",
+      "notes": "36 nets, 2 layers, no zones"
+    },
+    {
+      "name": "board_406_000",
+      "class": "clean",
+      "notes": "40 nets, 2 layers, no zones"
+    }
+  ]
+}

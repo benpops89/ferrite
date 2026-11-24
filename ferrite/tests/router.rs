@@ -62,6 +62,7 @@ fn two_pin_board() -> Board {
         ],
         segments: vec![],
         vias: vec![],
+        keepouts: vec![],
     }
 }
 
@@ -553,4 +554,22 @@ fn plane_vias_keep_hole_clearance_between_themselves() {
         report.plane_vias, 1,
         "two ground pads 0.5 mm apart cannot both host a via: {report:?}"
     );
+}
+
+#[test]
+fn keepout_zones_block_tracks_on_every_layer() {
+    use ferrite::pcb::model::Keepout;
+    let mut b = two_pin_board();
+    b.outline = Some(Rect { x: 0.0, y: 0.0, w: 20.0, h: 20.0 });
+    b.footprints[0].at = (2.0, 10.0);
+    b.footprints[0].pads[0].pos = (2.0, 10.0);
+    b.footprints[1].at = (18.0, 10.0);
+    b.footprints[1].pads[0].pos = (18.0, 10.0);
+    let wall = vec![(8.0, 0.0), (12.0, 0.0), (12.0, 20.0), (8.0, 20.0)];
+    b.keepouts = vec![
+        Keepout { layer: "F.Cu".into(), points: wall.clone(), tracks: true, vias: true },
+        Keepout { layer: "B.Cu".into(), points: wall, tracks: true, vias: true },
+    ];
+    let report = route(&mut b, &opts(), None).unwrap();
+    assert!(!report.pass(), "a full-height keepout must block the only path: {report:?}");
 }

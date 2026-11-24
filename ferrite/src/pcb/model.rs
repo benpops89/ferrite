@@ -180,6 +180,7 @@ pub struct Board {
     pub footprints: Vec<Footprint>,
     pub segments: Vec<Segment>,
     pub vias: Vec<Via>,
+    pub keepouts: Vec<Keepout>,
 }
 
 impl Default for Board {
@@ -191,8 +192,18 @@ impl Default for Board {
             footprints: Vec::new(),
             segments: Vec::new(),
             vias: Vec::new(),
+            keepouts: Vec::new(),
         }
     }
+}
+
+/// A `(zone ... (keepout ...))` region: copper must not enter it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Keepout {
+    pub layer: String,
+    pub points: Vec<(f64, f64)>,
+    pub tracks: bool,
+    pub vias: bool,
 }
 
 /// Count the copper layers in a KiCad `(layers ...)` table.
@@ -291,6 +302,7 @@ pub fn parse_board(forms: &[Node]) -> Result<Board> {
     }
 
     board.outline = parse_outline(root)?;
+    board.keepouts = parse_keepouts(root);
     Ok(board)
 }
 
@@ -430,6 +442,49 @@ pub fn transform_rect(local: Rect, at: (f64, f64), rot: f64) -> Rect {
         w: max_x - min_x,
         h: max_y - min_y,
     }
+}
+
+fn parse_keepouts(root: &Node) -> Vec<Keepout> {
+    let mut keepouts = Vec::new();
+    for zone in root.find_all("zone") {
+        let Some(keepout) = zone.find("keepout") else {
+            continue;
+        };
+        let layer = zone
+            .find("layer")
+            .and_then(|l| l.arg_atom(0))
+            .unwrap_or("")
+            .to_string();
+        if layer.is_empty() || !layer.ends_with(".Cu") {
+            continue;
+        }
+        let forbids = |name: &str| {
+            keepout
+                .find(name)
+                .and_then(|n| n.arg_atom(0))
+                .is_some_and(|v| v == "not_allowed")
+        };
+        let tracks = forbids("tracks");
+        let vias = forbids("vias");
+        if !tracks && !vias {
+            continue;
+        }
+        let points = zone
+            .find("polygon")
+            .and_then(|p| p.find("pts"))
+            .map(|pts| {
+                pts.args()
+                    .iter()
+                    .filter_map(|p| Some((p.arg_f64(0)?, p.arg_f64(1)?)))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        if points.len() < 3 {
+            continue;
+        }
+        keepouts.push(Keepout { layer, points, tracks, vias });
+    }
+    keepouts
 }
 
 fn parse_outline(root: &Node) -> Result<Option<Rect>> {

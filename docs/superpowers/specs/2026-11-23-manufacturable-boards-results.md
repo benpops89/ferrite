@@ -134,12 +134,12 @@ Both baselines in `eval/routing/` were regenerated with the final binary,
 | quick (12) | fully routed | 8 | 7 |
 | quick | unrouted nets | 14 | 42 |
 | quick | wirelength (mm) | 8054 | 6974 |
-| quick | p90 runtime | 2.3 s | 53.4 s |
+| quick | p90 runtime | 2.3 s | 52.9 s |
 | quick | timeouts | 0 | 1 |
 | full (30) | fully routed | 17 | 13 |
 | full | unrouted nets | 54 | 296 |
 | full | wirelength (mm) | 44 568 | 38 177 |
-| full | p90 runtime | 49.6 s | 169.2 s |
+| full | p90 runtime | 49.6 s | 170.9 s |
 | full | timeouts | 0 | 4 |
 
 **Why completion changed.** The old router used a 0.2 mm pad inflation, which
@@ -150,6 +150,28 @@ stand-in completes. Neck-down plus the endpoint-via fallback recovered 15 nets
 on the quick suite (57 → 42 unrouted) and 102 on the full suite (398 → 296)
 versus the pre-neck-down correctness build. The remaining benchmark failures are dominated by dense
 boards, and by input artifacts ferrite does not model (see below).
+
+### Clean corpus (zone-free)
+
+The full corpus mixes in third-party copper zones, legacy vias and pre-existing
+copper, so its absolute DRC counts are not a pure router score. A second
+manifest, `eval/routing/clean.json`, selects 15 two-layer boards from
+`sinter/boards` with **no copper zones** at all (8–40 nets, sparse to dense).
+Baseline `eval/routing/clean-2026-11-25.json`, `--no-ml --gate`:
+
+| metric | value |
+| --- | --- |
+| boards | 15 |
+| fully routed | **14** |
+| unrouted nets | **2** |
+| wirelength | 1876 mm |
+| runtime p90 | 1.26 s |
+
+This is the fair measure of the deterministic router: on clean two-layer
+boards it completes 14/15, while the full corpus' gap is dominated by zones,
+legacy geometry and dense boards. Keepout `(zone … (keepout …))` regions are
+now parsed and block tracks/vias; copper zones are still not modelled (the
+clean corpus excludes them).
 
 **Why runtime rose.** Correctness means more searches exhaust instead of finding
 an illegal path. The per-net obstacle build also repeats pad/via/segment
@@ -168,9 +190,10 @@ unchanged and moved two nets.
 The benchmark boards are third-party inputs, not ferrite-generated boards. Their
 DRC counts include:
 
-- **Pre-existing zones.** `board_012_000`, for example, has 59 copper zones. The
-  router does not model zones as obstacles yet, so runs across them show
-  clearance/short findings that are not solely its own copper.
+- **Pre-existing zones.** `board_012_000`, for example, has 59 copper zones.
+  Keepout zones now block tracks and vias, but copper pours are still not
+  modelled, so runs across them show clearance/short findings that are not
+  solely the router's own copper. The zone-free clean corpus isolates this.
 - **Legacy via sizes.** Several inputs carry 0.4/0.2 mm vias from KiCad 5-era
   designs. The neck-down project sets the via floor to 0.5/0.3, so those vias
   are flagged even though ferrite did not create them.
@@ -191,9 +214,9 @@ ferrite-generated boards (board-6, board-12, and the milestone-2 macropad).
    passive on the only way out of a 0.4 mm-pitch pad (the original board-6
    failure). The board-6 fixture works around it with a fixed layout; the real
    macropad will want this modelled in the placer's cost.
-3. **Zone-aware benchmark routing.** Ferrite now *writes* a GND plane for its
-   own 4-layer boards, but still does not model third-party benchmark zones as
-   obstacles; those DRC counts remain whole-board counts.
+3. **Copper-zone benchmark routing.** Keepout zones are obstacles now; copper
+   pours are still not modelled (or ripped/refilled). Until they are, the clean
+   zone-free corpus is the fair router score.
 
 ## Verification
 
