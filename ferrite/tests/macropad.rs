@@ -2,7 +2,7 @@ use std::path::Path;
 
 fn compiled_macropad() -> ferrite::pcb::model::Board {
     let bin = ferrite::parts_bin::load_bin(Path::new("parts")).unwrap();
-    let design = ferrite::design::load_design(Path::new("designs/macropad.json")).unwrap();
+    let design = ferrite::design::load_design(Path::new("tests/fixtures/macropad.json")).unwrap();
     ferrite::design::validate(&design, &bin).unwrap();
     let text = ferrite::compile::compile(&design, &bin).unwrap().board_text;
     ferrite::pcb::model::parse_board(&ferrite::pcb::sexp::parse(&text).unwrap()).unwrap()
@@ -87,7 +87,7 @@ fn routed_macropad() -> Option<ferrite::gate::GateReport> {
         return None;
     }
     let bin = ferrite::parts_bin::load_bin(Path::new("parts")).unwrap();
-    let design = ferrite::design::load_design(Path::new("designs/macropad.json")).unwrap();
+    let design = ferrite::design::load_design(Path::new("tests/fixtures/macropad.json")).unwrap();
     ferrite::design::validate(&design, &bin).unwrap();
     let compiled = ferrite::compile::compile(&design, &bin).unwrap();
     let mut forms = ferrite::pcb::sexp::parse(&compiled.board_text).unwrap();
@@ -144,7 +144,7 @@ fn routed_macropad() -> Option<ferrite::gate::GateReport> {
 #[test]
 fn macropad_has_a_gnd_plane() {
     let bin = ferrite::parts_bin::load_bin(Path::new("parts")).unwrap();
-    let design = ferrite::design::load_design(Path::new("designs/macropad.json")).unwrap();
+    let design = ferrite::design::load_design(Path::new("tests/fixtures/macropad.json")).unwrap();
     ferrite::design::validate(&design, &bin).unwrap();
     let text = ferrite::compile::compile(&design, &bin).unwrap().board_text;
     let root = ferrite::pcb::sexp::parse_one(&text).unwrap();
@@ -184,7 +184,7 @@ fn macropad_exports_front_assembly_without_sockets() {
     let fab = dir.join("fab");
 
     let bin = ferrite::parts_bin::load_bin(Path::new("parts")).unwrap();
-    let design = ferrite::design::load_design(Path::new("designs/macropad.json")).unwrap();
+    let design = ferrite::design::load_design(Path::new("tests/fixtures/macropad.json")).unwrap();
     ferrite::design::validate(&design, &bin).unwrap();
     let compiled = ferrite::compile::compile(&design, &bin).unwrap();
     let mut forms = ferrite::pcb::sexp::parse(&compiled.board_text).unwrap();

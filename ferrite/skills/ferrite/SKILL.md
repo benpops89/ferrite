@@ -24,11 +24,12 @@ Re-running it overwrites the file, so an upgrade never leaves a stale skill.
 
 ## One folder per board
 
-Every board lives in its own folder under `pcb/`. All project files stay in
-that folder; the files you send to the fab go in its `fab/` subfolder.
+Every board lives in its own folder in the sibling `pcb/` workspace next to the
+ferrite checkout (`../pcb/<board>/`). All project files stay in that folder; the
+files you send to the fab go in its `fab/` subfolder.
 
 ```
-pcb/
+../pcb/
   macropad/
     brief.md                # the human's words
     DECISIONS.md            # choices and why
@@ -55,14 +56,16 @@ pcb/
 ```
 
 The curated **parts bin is shared**, not copied per project. It is a directory
-containing `parts.json` and `footprints/`; in the ferrite repo that is
-`ferrite/parts/`. Use the path the human gives you as `<bin>` below.
+containing `parts.json` and `footprints/`; in the ferrite checkout that is
+`ferrite/parts/`. From `../pcb/<board>/`, the bin is
+`../../ferrite/ferrite/parts`. Use the path the human gives you as `<bin>`
+below.
 
-Commands run from the repository root and always name the project explicitly:
+Commands run from the ferrite checkout and always name the project explicitly:
 
 ```
-ferrite new --design pcb/<board>/design/board.json --bin <bin> \
-            --out pcb/<board>/design/board.kicad_pcb
+ferrite new --design ../pcb/<board>/design/board.json --bin <bin> \
+            --out ../pcb/<board>/design/board.kicad_pcb
 ```
 
 ## The rule that matters most
@@ -81,15 +84,15 @@ changed in `CHANGELOG.md` as you go.
 
 | # | Stage | Artifact on disk | Gate |
 | --- | --- | --- | --- |
-| in | Brief | `pcb/<board>/brief.md` | the human's own words |
-| 01 | Spec | `pcb/<board>/docs/SPEC.md` | a budgets section with real numbers |
-| 02 | Architecture | `pcb/<board>/docs/SUBSYSTEMS.md` | a written rationale under every subsystem |
-| 03 | Parts | `pcb/<board>/docs/BOM.md` | every part justified, in the bin, stock checked |
-| 04 | Netlist | `pcb/<board>/design/board.json` + `docs/NETLIST.md` | `ferrite new` compiles it clean |
-| 05 | Layout | `pcb/<board>/design/board.kicad_pcb` | DRC clean: 0 shorts, 0 clearance, 0 unconnected, 0 errors |
-| 06 | Outputs | `pcb/<board>/fab/` | zip, gerbers, drill, BOM, CPL and README on disk; preview checked |
-| 07 | Firmware | `pcb/<board>/firmware/pins.h` | pin names match the netlist |
-| 08 | Dev plan | `pcb/<board>/docs/DEVPLAN.md` | a written bring-up and test plan |
+| in | Brief | `../pcb/<board>/brief.md` | the human's own words |
+| 01 | Spec | `../pcb/<board>/docs/SPEC.md` | a budgets section with real numbers |
+| 02 | Architecture | `../pcb/<board>/docs/SUBSYSTEMS.md` | a written rationale under every subsystem |
+| 03 | Parts | `../pcb/<board>/docs/BOM.md` | every part justified, in the bin, stock checked |
+| 04 | Netlist | `../pcb/<board>/design/board.json` + `docs/NETLIST.md` | `ferrite new` compiles it clean |
+| 05 | Layout | `../pcb/<board>/design/board.kicad_pcb` | DRC clean: 0 shorts, 0 clearance, 0 unconnected, 0 errors |
+| 06 | Outputs | `../pcb/<board>/fab/` | zip, gerbers, drill, BOM, CPL and README on disk; preview checked |
+| 07 | Firmware | `../pcb/<board>/firmware/pins.h` | pin names match the netlist |
+| 08 | Dev plan | `../pcb/<board>/docs/DEVPLAN.md` | a written bring-up and test plan |
 
 Stage 05 is the hard gate: `ferrite gate` runs KiCad's own DRC. Nothing moves
 past it without zero shorts, zero clearance violations, zero unconnected nets
@@ -99,14 +102,14 @@ and zero error-level findings.
 
 ### Brief
 
-The human writes `pcb/<board>/brief.md`: what the board is for, what it
+The human writes `../pcb/<board>/brief.md`: what the board is for, what it
 connects to, and what "good" means. You may help them sharpen it, but the words
 are theirs. If the brief does not exist, ask them for it — do not invent the
 product.
 
 ### Stage 01 — Spec
 
-Write `pcb/<board>/docs/SPEC.md`. It must contain a **budgets** section with
+Write `../pcb/<board>/docs/SPEC.md`. It must contain a **budgets** section with
 numbers: supply voltage and current, board size, layer count, thermal or power
 limits, cost ceiling, connector types. "Small" and "cheap" are not budgets.
 
@@ -114,7 +117,7 @@ Gate: every budget has a number and a unit.
 
 ### Stage 02 — Architecture
 
-Write `pcb/<board>/docs/SUBSYSTEMS.md`: the functional blocks (power input,
+Write `../pcb/<board>/docs/SUBSYSTEMS.md`: the functional blocks (power input,
 regulation, MCU, radio, user I/O, connectors, decoupling), what each needs, and
 why. Under every subsystem write the rationale — why this regulator, why this
 module, why this number of layers.
@@ -145,7 +148,7 @@ ferrite new --design <board.json> --bin <bin> --out /tmp/check.kicad_pcb
 ```
 
 Prefer **basic** parts (no assembly loading fee). Check stock before committing.
-Write `pcb/<board>/docs/BOM.md` with, for every line: reference, value, package,
+Write `../pcb/<board>/docs/BOM.md` with, for every line: reference, value, package,
 LCSC number, Basic/Extended, assembly stock, and a one-line justification (why
 this part, what datasheet numbers it meets).
 
@@ -163,7 +166,7 @@ Every hand-soldered part is marked.
 
 ### Stage 04 — Netlist
 
-Write `pcb/<board>/design/board.json`:
+Write `../pcb/<board>/design/board.json`:
 
 ```json
 {
@@ -193,8 +196,8 @@ Write `pcb/<board>/design/board.json`:
 Compile it:
 
 ```
-ferrite new --design pcb/<board>/design/board.json --bin <bin> \
-            --out pcb/<board>/design/board.kicad_pcb
+ferrite new --design ../pcb/<board>/design/board.json --bin <bin> \
+            --out ../pcb/<board>/design/board.kicad_pcb
 ```
 
 This writes the board and `NETLIST.md` (a human-readable connectivity table).
@@ -210,11 +213,11 @@ wrong but valid connection.
 ### Stage 05 — Layout
 
 ```
-ferrite place --in pcb/<board>/design/board.kicad_pcb \
-              --out pcb/<board>/design/board.kicad_pcb
-ferrite route --in pcb/<board>/design/board.kicad_pcb \
-              --out pcb/<board>/design/board.kicad_pcb --staged
-ferrite gate  --in pcb/<board>/design/board.kicad_pcb
+ferrite place --in ../pcb/<board>/design/board.kicad_pcb \
+              --out ../pcb/<board>/design/board.kicad_pcb
+ferrite route --in ../pcb/<board>/design/board.kicad_pcb \
+              --out ../pcb/<board>/design/board.kicad_pcb --staged
+ferrite gate  --in ../pcb/<board>/design/board.kicad_pcb
 ```
 
 - `ferrite place` keeps design-locked footprints fixed. Use `--lock A,B` only
@@ -239,8 +242,8 @@ findings**. This is the copper border — nothing proceeds on a red gate.
 ### Stage 06 — Outputs
 
 ```
-ferrite export --in pcb/<board>/design/board.kicad_pcb \
-               --out pcb/<board>/fab/
+ferrite export --in ../pcb/<board>/design/board.kicad_pcb \
+               --out ../pcb/<board>/fab/
 ```
 
 `export` fills zones, plots copper/mask/silk/edge gerbers, writes drill,
@@ -267,7 +270,7 @@ order. Ordering and payment are theirs.
 
 ### Stage 07 — Firmware
 
-Write `pcb/<board>/firmware/pins.h` (or the equivalent for the toolchain) with
+Write `../pcb/<board>/firmware/pins.h` (or the equivalent for the toolchain) with
 every pin named after its **net** from the netlist, so firmware and board cannot
 drift.
 
@@ -275,7 +278,7 @@ Gate: every pin in `pins.h` maps to a real net in `design/board.json`.
 
 ### Stage 08 — Dev plan
 
-Write `pcb/<board>/docs/DEVPLAN.md`: bring-up order (power rails first, check
+Write `../pcb/<board>/docs/DEVPLAN.md`: bring-up order (power rails first, check
 voltages, then flash, then each peripheral), what to measure, what a failure
 looks like, and what to do about it.
 
@@ -293,6 +296,8 @@ Gate: the plan names each rail, each measurement, and its expected value.
 - **Never skip the review pause.** The human is the reviewer for every stage,
   and a fab order costs money.
 - **Keep one project per folder.** All project files stay under
-  `pcb/<board>/`; only the fabrication set goes in `pcb/<board>/fab/`.
+  `../pcb/<board>/`; only the fabrication set goes in `../pcb/<board>/fab/`.
+- **Commit the project, including `fab/`.** The fab set is versioned so every
+  order is reproducible; regenerate it when the routed board changes.
 - **A BOM/CPL match is not enough.** Check the assembly preview's origin,
   rotations and edge rails before paying.

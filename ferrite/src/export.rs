@@ -404,7 +404,22 @@ pub fn run_export_with(
         fill_dir = Some(dir);
     }
 
-    for job in export_plan(&export_board, out_dir) {
+    let parsed = crate::pcb::model::parse_board(&sexp::parse(&board_text)?)?;
+    let layer_list = if parsed.layers == 4 {
+        "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts"
+    } else {
+        "F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts"
+    };
+    let mut jobs = export_plan(&export_board, out_dir);
+    if let Some(job) = jobs.iter_mut().find(|j| j.kind == FabJob::Gerbers) {
+        let board_at = job.args.len() - 1;
+        job.args.splice(
+            board_at..board_at,
+            ["--layers".to_string(), layer_list.to_string()],
+        );
+    }
+
+    for job in jobs {
         let output = Command::new(&cli)
             .args(&job.args)
             .output()
@@ -424,7 +439,6 @@ pub fn run_export_with(
     std::fs::write(out_dir.join("BOM.csv"), jlc_bom_csv(&bom_lines(&root)))?;
     // Normalize KiCad's position file to JLCPCB's CPL template: Mid X/Y from
     // the board's bottom-left with Y up, Top/Bottom layer names.
-    let parsed = crate::pcb::model::parse_board(&sexp::parse(&board_text)?)?;
     let outline = parsed.outline.unwrap_or(crate::pcb::model::Rect {
         x: 0.0,
         y: 0.0,
@@ -444,6 +458,13 @@ pub fn run_export_with(
     write_readme(out_dir, board, &parsed, outline)?;
     let zip = package_fab(out_dir, board, &parsed, outline)?;
 
+    // The gerber job file is plot metadata, not a fab layer.
+    for entry in std::fs::read_dir(out_dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("gbrjob") {
+            let _ = std::fs::remove_file(path);
+        }
+    }
     if let Some(dir) = fill_dir {
         let _ = std::fs::remove_dir_all(dir);
     }

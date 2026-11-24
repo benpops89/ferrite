@@ -20,7 +20,7 @@ Plan: `../plans/2026-11-25-macropad.md`
    a via at its escape-stub tip (or next to the pad) and a short stub to the
    plane. `gate` fills with `kicad-cli pcb drc --refill-zones`; `export` fills
    the board before plotting, so the plane is in the gerbers.
-3. **Fixed layout.** `designs/macropad.json` locks the key column, USB-C and
+3. **Fixed layout.** `../pcb/macropad/design/board.json` locks the key column, USB-C and
    the whole electronics placement, including rotation. This is a deliberate
    workaround for the placer's missing fine-pitch escape-lane model; the routed
    board is reproducible from the design file alone.
@@ -38,13 +38,14 @@ Plan: `../plans/2026-11-25-macropad.md`
 
 ## Acceptance
 
-`ferrite new → place → route --staged → gate` on `designs/macropad.json`
+`ferrite new → place → route --staged → gate` on
+`../pcb/macropad/design/board.json`
 (`place` honours the design's `(locked yes)` footprints, so no `--lock` list is
 needed):
 
 | board | KiCad loads | shorts | clearance | unconnected | drc errors |
 | --- | --- | --- | --- | --- | --- |
-| `designs/macropad.json` | yes | **0** | **0** | **0** | **0** |
+| `../pcb/macropad/design/board.json` | yes | **0** | **0** | **0** | **0** |
 
 `tests/macropad.rs` enforces the gate, the net map, the In1 GND zone, the
 B.Cu socket pads and the export contents. Board-6 and board-12 acceptance still
