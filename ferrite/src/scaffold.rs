@@ -22,13 +22,18 @@ const README: &str = r#"# <NAME>
 
 ## Build
 
+Run from the workspace root (the directory containing `pcb/`). The distribution
+ships the parts bin as `parts/`; use `--bin` if it lives elsewhere.
+
 ```bash
-ferrite new    --design design/board.json --bin <parts-bin> --out design/board.kicad_pcb
-ferrite place  --in design/board.kicad_pcb --out design/board.kicad_pcb
-ferrite route  --in design/board.kicad_pcb --out design/board.kicad_pcb --staged
-ferrite check  --design design/board.json --bin <parts-bin>
-ferrite gate   --in design/board.kicad_pcb
-ferrite export --in design/board.kicad_pcb --out fab/
+P=pcb/<NAME>
+ferrite new    --design $P/design/board.json --bin parts --out $P/design/board.kicad_pcb
+ferrite place  --in $P/design/board.kicad_pcb --out $P/design/board.kicad_pcb
+ferrite route  --in $P/design/board.kicad_pcb --out $P/design/board.kicad_pcb --staged
+ferrite check  --design $P/design/board.json --bin parts
+ferrite gate   --in $P/design/board.kicad_pcb
+ferrite export --in $P/design/board.kicad_pcb --out $P/fab/
+ferrite fab    --board $P/design/board.kicad_pcb --fab $P/fab/
 ```
 "#;
 

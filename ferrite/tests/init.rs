@@ -48,3 +48,17 @@ fn init_refuses_to_overwrite_and_bad_names() {
     assert!(!run("../escape").status.success(), "path escapes must fail");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn init_defaults_to_pcb_in_the_current_directory() {
+    let root = temp("cwd");
+    std::fs::create_dir_all(&root).unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_ferrite"))
+        .current_dir(&root)
+        .args(["init", "demo", "--json"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "stderr: {}", String::from_utf8_lossy(&result.stderr));
+    assert!(root.join("pcb/demo/design/board.json").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -529,7 +529,17 @@ fn cmd_export_dataset(
 fn cmd_init(name: &str, root: Option<&std::path::Path>, json: bool) -> Result<()> {
     let root = root
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("../pcb"));
+        .unwrap_or_else(|| std::path::PathBuf::from("pcb"));
+    if !json {
+        println!(
+            "creating {}/{} (workspace root: {}); use --root to choose another workspace",
+            root.display(),
+            name,
+            std::env::current_dir()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| ".".into())
+        );
+    }
     let dir = scaffold::init_project(&root, name)?;
     if json {
         println!(

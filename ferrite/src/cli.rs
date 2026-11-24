@@ -23,7 +23,7 @@ pub enum Command {
     Init {
         /// Project folder name, e.g. `macropad`.
         name: String,
-        /// Workspace root; defaults to `../pcb`.
+        /// Workspace root; defaults to `pcb` in the current directory.
         #[arg(long)]
         root: Option<PathBuf>,
     },
@@ -32,7 +32,8 @@ pub enum Command {
     Check {
         #[arg(long)]
         design: PathBuf,
-        #[arg(long)]
+        /// Curated parts bin; defaults to `parts` in the current directory.
+        #[arg(long, default_value = "parts")]
         bin: PathBuf,
     },
 
@@ -48,7 +49,8 @@ pub enum Command {
     New {
         #[arg(long)]
         design: PathBuf,
-        #[arg(long)]
+        /// Curated parts bin; defaults to `parts` in the current directory.
+        #[arg(long, default_value = "parts")]
         bin: PathBuf,
         #[arg(long)]
         out: PathBuf,
