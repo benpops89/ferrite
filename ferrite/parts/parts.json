@@ -1,5 +1,5 @@
 {
-  "_comment": "Curated, verified parts for ferrite boards. Every entry pairs a real KiCad footprint (copied from the KiCad 10 library, /usr/share/kicad/footprints) with a JLCPCB LCSC number checked against the live catalogue. Add parts deliberately; never guess an LCSC number. The hotswap socket footprint is adapted from ai03-2725/MX_V2 MX-Hotswap-1U (MIT, Copyright (c) 2017 ai03); its pads are on B.Cu for a front-side switch.",
+  "_comment": "Curated, verified parts for ferrite boards. Every entry pairs a real KiCad footprint (copied from the KiCad 10 library, /usr/share/kicad/footprints) with a JLCPCB LCSC number checked against the live catalogue. Add parts deliberately; never guess an LCSC number. The hotswap socket footprint is adapted from ai03-2725/MX_V2 MX-Hotswap-1U (MIT, Copyright (c) 2017 ai03); its pads are on B.Cu for a front-side switch. The USB-C receptacle and the MCU are the two parts without a KiCad-shipped 3D model: usb_c_16p references ${KIPRJMOD}/3dmodels/usb_c_receptacle_hro_type-c-31-m-12.step, copied from KiCad's royalblue54L_feather demo (same pads as the official footprint, offset 0), so a project using it carries that STEP in design/3dmodels/.",
   "parts": [
     {
       "name": "esp32-wroom-32d",
