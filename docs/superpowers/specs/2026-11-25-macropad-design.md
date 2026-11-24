@@ -1,7 +1,8 @@
 # ferrite — 3-Key Macropad (Milestone 2) Design
 
 Date: 2026-11-25
-Status: awaiting approval
+Status: approved 2026-11-25; implemented. The project now lives in the sibling
+`../pcb/macropad/` workspace; this document is the process record.
 Parent spec: `2026-11-23-manufacturable-boards-design.md` (Milestone 2)
 Builds on: `2026-11-23-manufacturable-boards-results.md` (Milestone 1, complete)
 
