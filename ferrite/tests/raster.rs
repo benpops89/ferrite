@@ -22,6 +22,7 @@ fn board_with_pad_at(cx: f64, cy: f64) -> Board {
                 layers: vec!["F.Cu".into()],
             }],
             courtyard: None,
+            dnp: false,
         }],
         segments: vec![],
         vias: vec![],

@@ -285,6 +285,9 @@ fn instantiate(
         Node::Atom(fmt(at.1)),
         Node::Atom("0".into()),
     ]));
+    if part.is_hand_soldered() {
+        out.push(list(&["dnp", "yes"]));
+    }
 
     for node in footprint.iter().skip(2) {
         match node.head() {

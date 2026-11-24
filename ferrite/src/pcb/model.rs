@@ -45,6 +45,8 @@ pub struct Footprint {
     /// Courtyard rectangle in *local* footprint coordinates, before the
     /// footprint transform is applied.
     pub courtyard: Option<Rect>,
+    /// KiCad's Do Not Populate flag (hand-soldered parts).
+    pub dnp: bool,
 }
 
 impl Footprint {
@@ -353,6 +355,7 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
         rot,
         pads,
         courtyard: parse_courtyard(node),
+        dnp: node.find("dnp").and_then(|n| n.arg_atom(0)) == Some("yes"),
     })
 }
 

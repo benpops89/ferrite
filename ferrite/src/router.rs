@@ -1949,6 +1949,7 @@ mod tests {
                 layers: vec!["F.Cu".into()],
             }],
             courtyard: None,
+            dnp: false,
         });
         let grid = Grid::new(board.outline.unwrap()).unwrap();
         let layers = ["F.Cu", "B.Cu"];

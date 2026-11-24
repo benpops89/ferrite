@@ -397,6 +397,7 @@ mod tests {
                     layers: vec!["F.Cu".into()],
                 }],
                 courtyard: None,
+                dnp: false,
             }],
             ..Board::default()
         };

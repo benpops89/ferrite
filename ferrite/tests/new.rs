@@ -81,3 +81,16 @@ fn fine_pitch_design_gets_neckdown_netclass() {
     assert!(compiled.board_text.contains("(add_net USB_DP)"));
     assert!(compiled.board_text.contains("(net_class Default"));
 }
+
+#[test]
+fn hand_soldered_parts_compile_to_dnp() {
+    let bin = load_bin(Path::new("tests/fixtures/bin")).unwrap();
+    let d = load_design(Path::new("tests/fixtures/design-hand-solder.json")).unwrap();
+    validate(&d, &bin).unwrap();
+    let text = compile(&d, &bin).unwrap().board_text;
+    let board = parse_board(&sexp::parse(&text).unwrap()).unwrap();
+    let r1 = board.footprints.iter().find(|f| f.reference == "R1").unwrap();
+    assert!(r1.dnp, "hand-soldered R1 must carry DNP");
+    let j1 = board.footprints.iter().find(|f| f.reference == "J1").unwrap();
+    assert!(!j1.dnp);
+}

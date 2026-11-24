@@ -32,6 +32,9 @@ pub struct PartSpec {
     pub at: Option<(f64, f64)>,
     #[serde(default)]
     pub lock: Option<bool>,
+    /// Assembled by hand after JLCPCB ships the board; excluded from BOM/CPL.
+    #[serde(default)]
+    pub hand_solder: Option<bool>,
 }
 
 impl PartSpec {
@@ -41,6 +44,10 @@ impl PartSpec {
 
     pub fn is_locked(&self) -> bool {
         self.lock.unwrap_or(false)
+    }
+
+    pub fn is_hand_soldered(&self) -> bool {
+        self.hand_solder.unwrap_or(false)
     }
 }
 
