@@ -407,6 +407,9 @@ fn instantiate(
         }
     }
 
+    if part.is_locked() {
+        out.push(list(&["locked", "yes"]));
+    }
     if part.is_hand_soldered() && !out.iter().any(|n| n.head() == Some("attr")) {
         out.push(list(&["attr", "dnp"]));
     }

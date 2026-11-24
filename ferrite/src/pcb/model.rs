@@ -47,6 +47,8 @@ pub struct Footprint {
     pub courtyard: Option<Rect>,
     /// KiCad's Do Not Populate flag (hand-soldered parts).
     pub dnp: bool,
+    /// KiCad's lock flag; the placer leaves these footprints where they are.
+    pub locked: bool,
 }
 
 impl Footprint {
@@ -359,6 +361,7 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
             .find_all("attr")
             .iter()
             .any(|a| a.args().iter().filter_map(Node::atom).any(|x| x == "dnp")),
+        locked: node.find("locked").and_then(|n| n.arg_atom(0)) == Some("yes"),
     })
 }
 

@@ -1322,12 +1322,6 @@ const STAGED_ORDER: &[&str] = &[
     "LED_A", "RUN", "BOOTSEL", "3V3", "5V", "1V1", "CC1", "CC2",
 ];
 
-fn staged_rank(net: &str) -> u8 {
-    STAGED_ORDER
-        .iter()
-        .position(|name| *name == net)
-        .unwrap_or(STAGED_ORDER.len()) as u8
-}
 
 fn is_ground_net(name: &str) -> bool {
     matches!(
@@ -2093,6 +2087,7 @@ mod tests {
             }],
             courtyard: None,
             dnp: false,
+            locked: false,
         });
         let grid = Grid::new(board.outline.unwrap()).unwrap();
         let layers = ["F.Cu", "B.Cu"];

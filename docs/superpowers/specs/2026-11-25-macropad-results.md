@@ -38,7 +38,9 @@ Plan: `../plans/2026-11-25-macropad.md`
 
 ## Acceptance
 
-`ferrite new → place → route --staged → gate` on `designs/macropad.json`:
+`ferrite new → place → route --staged → gate` on `designs/macropad.json`
+(`place` honours the design's `(locked yes)` footprints, so no `--lock` list is
+needed):
 
 | board | KiCad loads | shorts | clearance | unconnected | drc errors |
 | --- | --- | --- | --- | --- | --- |
@@ -63,7 +65,9 @@ Verified on the routed board:
 
 1. **PCB:** 4 layers, 50 × 90 mm, 1.6 mm, HASL, JLCPCB default stackup.
 2. **Assembly:** front side only, 29 SMT parts, LCSC numbers from `BOM.csv`.
-   Upload `BOM.csv` and `CPL.csv` together.
+   Upload `BOM.csv` and `CPL.csv` together; map the CPL columns to JLCPCB's
+   `Designator,Val,Package,Mid X,Mid Y,Layer,Rotation` and check every
+   rotation in the placement preview.
 3. **Sockets:** order 3 × Kailh `CPG151101S11` (C2803348) as a separate line and
    hand-solder them on the back. They are DNP in the design on purpose.
 4. **Switches/keycaps:** 3 × MX-compatible switches and 1u keycaps are
@@ -85,7 +89,7 @@ Verified on the routed board:
 
 ## Verification
 
-- `cargo test --release`: all tests pass.
+- `cargo test --release`: 205 tests pass.
 - `cargo clippy --release --all-targets`: clean apart from the pre-existing
   build-script warning about the absent ONNX asset.
 - Real `kicad-cli` gate and export run on the routed macropad.

@@ -398,6 +398,7 @@ mod tests {
                 }],
                 courtyard: None,
                 dnp: false,
+                locked: false,
             }],
             ..Board::default()
         };

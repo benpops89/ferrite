@@ -162,8 +162,15 @@ fn cmd_place(
     let mut forms = pcb::sexp::parse(&text)?;
     let mut board = pcb::model::parse_board(&forms)?;
 
+    let mut locked = lock.to_vec();
+    for fp in &board.footprints {
+        if fp.locked && !locked.contains(&fp.reference) {
+            locked.push(fp.reference.clone());
+        }
+    }
+
     let opts = placer::PlaceOptions {
-        lock: lock.to_vec(),
+        lock: locked,
         lock_existing,
         warm_start,
         seed,

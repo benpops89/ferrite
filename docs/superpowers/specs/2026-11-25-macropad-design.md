@@ -35,7 +35,8 @@ power pin, the QSPI bus, USB, crystal, reset and boot buttons are wired.
   pitch, centres at (25.0, 30.0), (25.0, 49.05), (25.0, 68.10). USB-C centred
   on the top edge at (25.0, 8.0), opening at y = 0.
   The design is a **fixed layout**: the key column, USB-C and the electronics
-  are placed and locked in `designs/macropad.json`. This is deliberate — the
+  are placed and locked in `designs/macropad.json`; `new` writes
+  `(locked yes)` and `place` leaves those footprints alone. This is deliberate — the
   placer still does not model fine-pitch escape lanes, and a fixed layout makes
   the routing result reproducible.
 - **GND plane.** `compile` pours GND on In1.Cu; the router does not route GND.

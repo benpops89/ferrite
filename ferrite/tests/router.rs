@@ -48,6 +48,7 @@ fn two_pin_board() -> Board {
                 pads: vec![pad("1", 1, (8.0, 10.0))],
                 courtyard: Some(Rect { x: -1.0, y: -1.0, w: 2.0, h: 2.0 }),
                 dnp: false,
+                locked: false,
             },
             Footprint {
                 reference: "J2".into(),
@@ -56,6 +57,7 @@ fn two_pin_board() -> Board {
                 pads: vec![pad("1", 1, (32.0, 20.0))],
                 courtyard: Some(Rect { x: -1.0, y: -1.0, w: 2.0, h: 2.0 }),
                 dnp: false,
+                locked: false,
             },
         ],
         segments: vec![],
@@ -163,6 +165,7 @@ fn smd_pad_blocks_only_its_own_layer() {
         pads: vec![pad_with_size("1", 2, (20.0, 15.0), (20.0, 12.0), &["F.Cu"])],
         courtyard: None,
         dnp: false,
+        locked: false,
     });
     let report = route(&mut b, &opts(), None).unwrap();
     assert_eq!(report.routed, 1, "{report:?}");
@@ -183,6 +186,7 @@ fn through_hole_pad_blocks_every_layer() {
         pads: vec![pad_with_size("1", 2, (20.0, 15.0), (40.0, 12.0), &["*.Cu"])],
         courtyard: None,
         dnp: false,
+        locked: false,
     });
     let report = route(&mut b, &opts(), None).unwrap();
     assert_eq!(report.routed, 0, "{report:?}");
@@ -221,11 +225,11 @@ fn crossing_nets_do_not_short() {
     b.nets.push(Net { id: 2, name: "XNET".into() });
     b.footprints.push(Footprint {
         reference: "J3".into(), at: (20.0, 4.0), rot: 0.0,
-        pads: vec![pad("1", 2, (20.0, 4.0))], courtyard: None, dnp: false,
+        pads: vec![pad("1", 2, (20.0, 4.0))], courtyard: None, dnp: false, locked: false,
     });
     b.footprints.push(Footprint {
         reference: "J4".into(), at: (20.0, 26.0), rot: 0.0,
-        pads: vec![pad("1", 2, (20.0, 26.0))], courtyard: None, dnp: false,
+        pads: vec![pad("1", 2, (20.0, 26.0))], courtyard: None, dnp: false, locked: false,
     });
     let report = route(&mut b, &opts(), None).unwrap();
     assert_eq!(report.routed, 2, "{report:?}");
@@ -278,8 +282,8 @@ fn mixed_board() -> Board {
     let mut b = small_board();
     b.nets.push(Net { id: 2, name: "XNET".into() });
     b.nets.push(Net { id: 9, name: "WALL".into() });
-    b.footprints.push(Footprint { reference: "X1".into(), at: (4.0, 2.0), rot: 0.0, pads: vec![pad("1", 2, (4.0, 2.0))], courtyard: None, dnp: false });
-    b.footprints.push(Footprint { reference: "X2".into(), at: (12.0, 2.0), rot: 0.0, pads: vec![pad("1", 2, (12.0, 2.0))], courtyard: None, dnp: false });
+    b.footprints.push(Footprint { reference: "X1".into(), at: (4.0, 2.0), rot: 0.0, pads: vec![pad("1", 2, (4.0, 2.0))], courtyard: None, dnp: false, locked: false });
+    b.footprints.push(Footprint { reference: "X2".into(), at: (12.0, 2.0), rot: 0.0, pads: vec![pad("1", 2, (12.0, 2.0))], courtyard: None, dnp: false, locked: false });
     for layer in ["F.Cu", "B.Cu"] {
         b.segments.push(Segment { start: (8.0, 0.3), end: (8.0, 4.2), width: 0.3, layer: layer.into(), net_id: 9 });
         b.segments.push(Segment { start: (8.0, 4.2), end: (13.0, 4.2), width: 0.3, layer: layer.into(), net_id: 9 });
@@ -425,6 +429,7 @@ fn routes_multipin_nets_with_steiner_taps() {
         pads: vec![pad("1", 1, (20.0, 25.0))],
         courtyard: Some(Rect { x: -1.0, y: -1.0, w: 2.0, h: 2.0 }),
         dnp: false,
+        locked: false,
     });
     let report = route(&mut b, &opts(), None).unwrap();
     assert_eq!(report.routed, 1, "3-pin net is one net: {report:?}");
@@ -534,12 +539,12 @@ fn plane_vias_keep_hole_clearance_between_themselves() {
     b.footprints.push(Footprint {
         reference: "C1".into(), at: (10.0, 10.0), rot: 0.0,
         pads: vec![pad_with_size("1", 2, (10.0, 10.0), (0.2, 0.2), &["F.Cu"])],
-        courtyard: None, dnp: false,
+        courtyard: None, dnp: false, locked: false,
     });
     b.footprints.push(Footprint {
         reference: "C2".into(), at: (10.5, 10.0), rot: 0.0,
         pads: vec![pad_with_size("1", 2, (10.5, 10.0), (0.2, 0.2), &["F.Cu"])],
-        courtyard: None, dnp: false,
+        courtyard: None, dnp: false, locked: false,
     });
     let mut o = opts();
     o.layers = Layers::Four;

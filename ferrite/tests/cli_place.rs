@@ -97,3 +97,26 @@ fn place_ignores_the_model_with_no_ml() {
     let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(report["hotspot"].as_f64().unwrap(), 0.0, "--no-ml must not consult the model");
 }
+
+#[test]
+fn place_honours_locked_footprints_without_flags() {
+    let dir = std::env::temp_dir().join(format!("ferrite-place-locked-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let board = dir.join("board.kicad_pcb");
+    let out = dir.join("placed.kicad_pcb");
+    let design = fixture("design-ok.json");
+    let bin = fixture("bin");
+    assert!(std::process::Command::new(env!("CARGO_BIN_EXE_ferrite"))
+        .args(["new", "--design", design.to_str().unwrap(), "--bin", bin.to_str().unwrap(), "--out", board.to_str().unwrap()])
+        .status().unwrap().success());
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_ferrite"))
+        .args(["place", "--in", board.to_str().unwrap(), "--out", out.to_str().unwrap(), "--no-ml", "--seed", "7"])
+        .output().unwrap();
+    assert!(result.status.success(), "stderr: {}", String::from_utf8_lossy(&result.stderr));
+
+    let text = std::fs::read_to_string(&out).unwrap();
+    let parsed = ferrite::pcb::model::parse_board(&ferrite::pcb::sexp::parse(&text).unwrap()).unwrap();
+    let j1 = parsed.footprints.iter().find(|f| f.reference == "J1").unwrap();
+    assert_eq!(j1.at, (2.0, 15.0), "design-locked J1 moved");
+}

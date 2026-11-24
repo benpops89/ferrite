@@ -23,6 +23,7 @@ fn board_with_pad_at(cx: f64, cy: f64) -> Board {
             }],
             courtyard: None,
             dnp: false,
+            locked: false,
         }],
         segments: vec![],
         vias: vec![],
