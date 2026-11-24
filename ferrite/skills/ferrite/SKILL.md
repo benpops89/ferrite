@@ -61,6 +61,9 @@ containing `parts.json` and `footprints/`; in the ferrite checkout that is
 `../../ferrite/ferrite/parts`. Use the path the human gives you as `<bin>`
 below.
 
+Start a project with `ferrite init <board>` (default root `../pcb`). It creates
+`brief.md`, `docs/`, `design/board.json`, `fab/` and `firmware/`.
+
 Commands run from the ferrite checkout and always name the project explicitly:
 
 ```
@@ -204,11 +207,22 @@ This writes the board and `NETLIST.md` (a human-readable connectivity table).
 It fails loudly, naming the exact pad, if `board.json` names something that
 does not exist.
 
-Gate: `ferrite new` succeeds and the human has reviewed `docs/NETLIST.md`. Ask
-them explicitly whether the connections are right and nothing is missing — this
-is the stage where a wrong net is cheapest to fix. Run the netlist test against
-the datasheet for every power, clock, USB and QSPI pin; DRC cannot catch a
-wrong but valid connection.
+Then check every pad's disposition:
+
+```
+ferrite check --design ../pcb/<board>/design/board.json --bin <bin>
+```
+
+Every pad must be on a net or listed in `no_connect`; a pad on two nets is an
+error. This catches the mistakes DRC cannot see: a USB-C data pin left floating
+on the second plug orientation, a spare GPIO that should be declared, or a pin
+assigned to two nets.
+
+Gate: `ferrite new` succeeds, `ferrite check` passes, and the human has
+reviewed `docs/NETLIST.md`. Ask them explicitly whether the connections are
+right and nothing is missing — this is the stage where a wrong net is cheapest
+to fix. Run the netlist test against the datasheet for every power, clock, USB
+and QSPI pin; DRC cannot catch a wrong but valid connection.
 
 ### Stage 05 — Layout
 

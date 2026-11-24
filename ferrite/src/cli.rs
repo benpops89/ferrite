@@ -19,6 +19,23 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Scaffold a new board project in the sibling `pcb/` workspace
+    Init {
+        /// Project folder name, e.g. `macropad`.
+        name: String,
+        /// Workspace root; defaults to `../pcb`.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+
+    /// Check that every pad is on a net or explicitly no-connect
+    Check {
+        #[arg(long)]
+        design: PathBuf,
+        #[arg(long)]
+        bin: PathBuf,
+    },
+
     /// Compile a netlist + parts bin into a .kicad_pcb
     New {
         #[arg(long)]

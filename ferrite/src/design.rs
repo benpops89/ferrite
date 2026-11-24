@@ -13,6 +13,10 @@ pub struct Design {
     pub board: BoardSpec,
     pub parts: Vec<PartSpec>,
     pub nets: Vec<NetSpec>,
+    /// Pads that are deliberately unconnected. `ferrite check` fails on any
+    /// pad that is neither on a net nor listed here.
+    #[serde(default)]
+    pub no_connect: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

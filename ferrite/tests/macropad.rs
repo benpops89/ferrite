@@ -296,3 +296,16 @@ fn macropad_exports_front_assembly_without_sockets() {
     assert!(in1.contains("G36"), "In1 plane must be filled in the gerber");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn macropad_netlist_is_fully_dispositioned() {
+    let bin = ferrite::parts_bin::load_bin(Path::new("parts")).unwrap();
+    let design = ferrite::design::load_design(Path::new("tests/fixtures/macropad.json")).unwrap();
+    let report = ferrite::check::check(&design, &bin).unwrap();
+    assert!(
+        report.ok(),
+        "unassigned pads: {:?}; errors: {:?}",
+        report.unassigned,
+        report.errors
+    );
+}
