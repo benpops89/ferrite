@@ -1,5 +1,5 @@
 {
-  "_comment": "Curated, verified parts for ferrite boards. Every entry pairs a real KiCad footprint (copied from the KiCad 10 library, /usr/share/kicad/footprints) with a JLCPCB LCSC number checked against the live catalogue. Add parts deliberately; never guess an LCSC number.",
+  "_comment": "Curated, verified parts for ferrite boards. Every entry pairs a real KiCad footprint (copied from the KiCad 10 library, /usr/share/kicad/footprints) with a JLCPCB LCSC number checked against the live catalogue. Add parts deliberately; never guess an LCSC number. The hotswap socket footprint is adapted from ai03-2725/MX_V2 MX-Hotswap-1U (MIT, Copyright (c) 2017 ai03); its pads are on B.Cu for a front-side switch.",
   "parts": [
     {
       "name": "esp32-wroom-32d",
@@ -104,6 +104,38 @@
       "package": "0402",
       "basic": true,
       "footprint": "footprints/c_0402.kicad_mod"
+    },
+    {
+      "name": "hotswap-kailh-mx",
+      "lcsc": "C2803348",
+      "value": "Kailh CPG151101S11",
+      "package": "SMD,14.5x5.9mm",
+      "basic": false,
+      "footprint": "footprints/hotswap_kailh_mx.kicad_mod"
+    },
+    {
+      "name": "ldo-xc6206-3v3",
+      "lcsc": "C5446",
+      "value": "XC6206P332MR-G",
+      "package": "SOT-23-3L",
+      "basic": true,
+      "footprint": "footprints/ldo_sot23_3.kicad_mod"
+    },
+    {
+      "name": "flash-w25q128",
+      "lcsc": "C97521",
+      "value": "W25Q128JVSIQ",
+      "package": "SOIC-8-208mil",
+      "basic": true,
+      "footprint": "footprints/flash_soic8.kicad_mod"
+    },
+    {
+      "name": "crystal-12mhz-3225",
+      "lcsc": "C9002",
+      "value": "X322512MSB4SI",
+      "package": "SMD3225-4P",
+      "basic": true,
+      "footprint": "footprints/crystal_3225.kicad_mod"
     }
   ]
 }

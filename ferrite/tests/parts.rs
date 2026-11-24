@@ -152,3 +152,32 @@ fn macropad_passives_are_in_the_bin() {
         assert!(!p.value.is_empty() && !p.package.is_empty());
     }
 }
+
+#[test]
+fn hotswap_socket_pads_are_on_the_back() {
+    use ferrite::pcb::sexp::Node;
+    let bin = ferrite::parts_bin::load_bin(Path::new("parts")).unwrap();
+    let part = bin.get("hotswap-kailh-mx").unwrap();
+    let pads = part.footprint.find_all("pad");
+    let numbered: Vec<_> = pads
+        .iter()
+        .filter(|p| !p.arg_atom(0).unwrap_or("").is_empty())
+        .collect();
+    assert_eq!(numbered.len(), 2);
+    for pad in numbered {
+        let layers: String = pad
+            .find("layers")
+            .unwrap()
+            .args()
+            .iter()
+            .filter_map(Node::atom)
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            layers.contains("B.Cu"),
+            "pad {} not on B.Cu: {layers}",
+            pad.arg_atom(0).unwrap()
+        );
+    }
+    assert!(pads.iter().any(|p| p.arg_atom(1) == Some("np_thru_hole")));
+}
