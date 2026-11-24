@@ -353,6 +353,15 @@ fn instantiate(
         }
     }
 
+    out.push(Node::List(vec![
+        Node::Atom("property".into()),
+        Node::Atom("LCSC".into()),
+        Node::Atom(bin_part.lcsc.clone()),
+        list(&["at", "0", "0", "0"]),
+        list(&["layer", "F.Fab"]),
+        list(&["hide", "yes"]),
+    ]));
+
     Ok(Node::List(out))
 }
 

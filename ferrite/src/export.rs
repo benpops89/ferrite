@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{Error, Result};
+use crate::pcb::sexp::{self, Node};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FabJob {
     Gerbers,
     Drill,
-    Bom,
     Position,
 }
 
@@ -59,19 +59,6 @@ pub fn export_plan(board: &Path, out_dir: &Path) -> Vec<PlannedJob> {
             ],
         },
         PlannedJob {
-            kind: FabJob::Bom,
-            args: vec![
-                "pcb".into(),
-                "export".into(),
-                "bom".into(),
-                "--output".into(),
-                format!("{out}/BOM.csv"),
-                "--fields".into(),
-                "Reference,Value,Footprint,${LCSC}".into(),
-                board_arg.clone(),
-            ],
-        },
-        PlannedJob {
             kind: FabJob::Position,
             args: vec![
                 "pcb".into(),
@@ -90,9 +77,88 @@ pub fn export_plan(board: &Path, out_dir: &Path) -> Vec<PlannedJob> {
     ]
 }
 
-/// One BOM row in JLCPCB's expected column order.
-pub fn jlc_bom_row(reference: &str, value: &str, footprint: &str, lcsc: &str) -> String {
-    format!("{reference},{value},{footprint},{lcsc}")
+/// One grouped JLCPCB BOM line: parts that share value, footprint and LCSC.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BomLine {
+    pub references: Vec<String>,
+    pub value: String,
+    pub footprint: String,
+    pub lcsc: String,
+}
+
+/// Build JLCPCB BOM lines from parsed board S-expressions.
+///
+/// KiCad 10 no longer exports a BOM from a board, so ferrite reads its own
+/// footprints: value, footprint name, the `LCSC` property, and DNP. Hand-
+/// soldered parts carry `(dnp yes)` and are skipped.
+pub fn bom_lines(root: &Node) -> Vec<BomLine> {
+    use std::collections::BTreeMap;
+
+    let mut groups: BTreeMap<(String, String, String), Vec<String>> = BTreeMap::new();
+    for fp in root.find_all("footprint") {
+        if fp.find("dnp").and_then(|n| n.arg_atom(0)) == Some("yes") {
+            continue;
+        }
+        let Some(reference) = property(fp, "Reference").or_else(|| fp_text(fp, "reference")) else {
+            continue;
+        };
+        let value = property(fp, "Value")
+            .or_else(|| fp_text(fp, "value"))
+            .unwrap_or("")
+            .to_string();
+        let footprint = fp.arg_atom(0).unwrap_or("").to_string();
+        let lcsc = property(fp, "LCSC").unwrap_or("").to_string();
+        groups
+            .entry((value, footprint, lcsc))
+            .or_default()
+            .push(reference.to_string());
+    }
+
+    groups
+        .into_iter()
+        .map(|((value, footprint, lcsc), mut references)| {
+            references.sort();
+            references.dedup();
+            BomLine { references, value, footprint, lcsc }
+        })
+        .collect()
+}
+
+fn property<'a>(fp: &'a Node, key: &str) -> Option<&'a str> {
+    fp.find_all("property")
+        .into_iter()
+        .find(|p| p.arg_atom(0) == Some(key))
+        .and_then(|p| p.arg_atom(1))
+}
+
+fn fp_text<'a>(fp: &'a Node, kind: &str) -> Option<&'a str> {
+    fp.find_all("fp_text")
+        .into_iter()
+        .find(|t| t.arg_atom(0) == Some(kind))
+        .and_then(|t| t.arg_atom(1))
+}
+
+/// JLCPCB's BOM columns: Comment, Designator, Footprint, LCSC.
+pub fn jlc_bom_csv(lines: &[BomLine]) -> String {
+    let mut out = String::from("Comment,Designator,Footprint,LCSC\n");
+    for line in lines {
+        out.push_str(&format!(
+            "{},{},{},{}\n",
+            csv_field(&line.value),
+            csv_field(&line.references.join(",")),
+            csv_field(&line.footprint),
+            csv_field(&line.lcsc)
+        ));
+    }
+    out
+}
+
+fn csv_field(value: &str) -> String {
+    if value.contains([',', '"', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
 }
 
 pub fn run_export(board: &Path, out_dir: &Path) -> Result<ExportReport> {
@@ -136,6 +202,11 @@ pub fn run_export_with(
             )));
         }
     }
+
+    // KiCad 10 has no board-BOM subcommand; write JLCPCB's grouped BOM here.
+    let board_text = std::fs::read_to_string(board)?;
+    let root = sexp::parse_one(&board_text)?;
+    std::fs::write(out_dir.join("BOM.csv"), jlc_bom_csv(&bom_lines(&root)))?;
 
     Ok(ExportReport {
         files: collect_files(out_dir)?,

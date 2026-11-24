@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use ferrite::export::{export_plan, jlc_bom_row, FabJob};
+use ferrite::export::{bom_lines, export_plan, jlc_bom_csv, BomLine, FabJob};
+use ferrite::pcb::sexp;
 
 fn board() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/led.kicad_pcb")
@@ -13,7 +14,6 @@ fn plan_covers_every_fab_artifact() {
     let kinds: Vec<FabJob> = jobs.iter().map(|j| j.kind).collect();
     assert!(kinds.contains(&FabJob::Gerbers));
     assert!(kinds.contains(&FabJob::Drill));
-    assert!(kinds.contains(&FabJob::Bom));
     assert!(kinds.contains(&FabJob::Position));
     assert!(jobs.iter().all(|j| j.args.iter().any(|a| a == "export")));
 }
@@ -29,9 +29,34 @@ fn gerber_and_drill_target_the_output_directory() {
 }
 
 #[test]
-fn bom_rows_use_jlcpcb_columns() {
-    let row = jlc_bom_row("R1", "10k", "0402", "C25744");
-    assert_eq!(row, "R1,10k,0402,C25744");
+fn export_plan_has_no_bom_subcommand() {
+    let jobs = export_plan(Path::new("board.kicad_pcb"), Path::new("/tmp/fab"));
+    assert!(!jobs.iter().any(|j| j.args.iter().any(|a| a == "bom")));
+}
+
+#[test]
+fn bom_groups_references_and_skips_dnp() {
+    let text = std::fs::read_to_string("tests/fixtures/bom.kicad_pcb").unwrap();
+    let root = sexp::parse_one(&text).unwrap();
+    let lines = bom_lines(&root);
+    assert!(lines
+        .iter()
+        .any(|l| l.value == "10k" && l.references == vec!["R1", "R2"]));
+    assert!(!lines
+        .iter()
+        .any(|l| l.references.iter().any(|r| r.starts_with('K'))));
+}
+
+#[test]
+fn bom_csv_uses_jlcpcb_columns() {
+    let csv = jlc_bom_csv(&[BomLine {
+        references: vec!["R1".into(), "R2".into()],
+        value: "10k".into(),
+        footprint: "R_0402_1005Metric".into(),
+        lcsc: "C25744".into(),
+    }]);
+    assert!(csv.starts_with("Comment,Designator,Footprint,LCSC\n"));
+    assert!(csv.contains("10k,\"R1,R2\",R_0402_1005Metric,C25744"));
 }
 
 #[test]
