@@ -258,6 +258,8 @@ findings**. This is the copper border — nothing proceeds on a red gate.
 ```
 ferrite export --in ../pcb/<board>/design/board.kicad_pcb \
                --out ../pcb/<board>/fab/
+ferrite fab    --board ../pcb/<board>/design/board.kicad_pcb \
+               --fab ../pcb/<board>/fab/
 ```
 
 `export` fills zones, plots copper/mask/silk/edge gerbers, writes drill,
@@ -265,9 +267,8 @@ ferrite export --in ../pcb/<board>/design/board.kicad_pcb \
 `<board>-fab-YYYY-MM-DD.zip`. Gerbers, drill and CPL all use the board's
 bottom-left drill/place origin, so the assembly preview lines up.
 
-Gate: the `fab/` folder contains the zip plus every artifact; the zip includes
-copper, mask, silk, edge, drill, BOM, CPL and README. Check before handing it
-over:
+Gate: `ferrite fab` reports zero errors: the zip, BOM and CPL match the board's
+footprints, DNP flags, outline and bottom-left origin. Then check:
 
 - `CPL.csv` header is `Designator,Val,Package,Mid X,Mid Y,Layer,Rotation`;
   `Layer` is `Top`; positions sit inside the board extents.

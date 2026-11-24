@@ -36,6 +36,14 @@ pub enum Command {
         bin: PathBuf,
     },
 
+    /// Verify a fabrication package against the routed board
+    Fab {
+        #[arg(long)]
+        board: PathBuf,
+        #[arg(long)]
+        fab: PathBuf,
+    },
+
     /// Compile a netlist + parts bin into a .kicad_pcb
     New {
         #[arg(long)]
