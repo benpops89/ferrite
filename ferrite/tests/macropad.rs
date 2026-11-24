@@ -22,13 +22,30 @@ fn rp2040_power_and_qspi_pins_are_wired() {
             .unwrap()
             .net_id
     };
-    assert_eq!(pad_net("U1", "1"), net("3V3"));
-    assert_eq!(pad_net("U1", "44"), net("3V3"));
-    assert_eq!(pad_net("U1", "45"), net("1V1"));
+    for pad in ["1", "10", "22", "33", "42", "43", "44", "48", "49"] {
+        assert_eq!(pad_net("U1", pad), net("3V3"), "IOVDD/VREG_VIN pin {pad}");
+    }
+    for pad in ["23", "45", "50"] {
+        assert_eq!(pad_net("U1", pad), net("1V1"), "DVDD/VREG_VOUT pin {pad}");
+    }
+    assert_eq!(pad_net("U1", "19"), net("GND"), "TESTEN");
+    assert_eq!(pad_net("U1", "57"), net("GND"), "exposed pad");
     assert_eq!(pad_net("U1", "56"), net("QSPI_CS"));
+    assert_eq!(pad_net("U1", "52"), net("QSPI_SCLK"));
     assert_eq!(pad_net("U1", "53"), net("QSPI_SD0"));
+    assert_eq!(pad_net("U1", "55"), net("QSPI_SD1"));
+    assert_eq!(pad_net("U1", "54"), net("QSPI_SD2"));
+    assert_eq!(pad_net("U1", "51"), net("QSPI_SD3"));
     assert_eq!(pad_net("U1", "47"), net("USB_DP_MCU"));
+    assert_eq!(pad_net("U1", "46"), net("USB_DM_MCU"));
     assert_eq!(pad_net("U1", "20"), net("XIN"));
+    assert_eq!(pad_net("U1", "21"), net("XOUT"));
+    assert_eq!(pad_net("U1", "26"), net("RUN"));
+    for (pad, key) in [("2", "KEY1"), ("3", "KEY2"), ("4", "KEY3")] {
+        assert_eq!(pad_net("U1", pad), net(key), "GPIO pin {pad}");
+    }
+    assert_eq!(pad_net("D1", "1"), net("GND"), "LED pad 1 is the cathode");
+    assert_eq!(pad_net("D1", "2"), net("LED_A"), "LED pad 2 is the anode");
     assert_eq!(pad_net("K1", "1"), net("KEY1"));
     let k1 = board.footprints.iter().find(|f| f.reference == "K1").unwrap();
     assert!(k1.pad("1").unwrap().layers.iter().any(|l| l == "B.Cu"));
@@ -50,6 +67,9 @@ fn usb_and_crystal_pins_are_wired() {
             .net_id
     };
     assert_eq!(pad_net("J1", "A6"), net("USB_DP"));
+    assert_eq!(pad_net("J1", "B6"), net("USB_DP"), "reversible USB-C needs both D+ pads");
+    assert_eq!(pad_net("J1", "A7"), net("USB_DM"));
+    assert_eq!(pad_net("J1", "B7"), net("USB_DM"), "reversible USB-C needs both D- pads");
     assert_eq!(pad_net("R1", "2"), net("USB_DP_MCU"));
     assert_eq!(pad_net("J1", "A5"), net("CC1"));
     assert_eq!(pad_net("J1", "B5"), net("CC2"));
@@ -147,6 +167,8 @@ fn macropad_passes_the_absolute_gate() {
     assert_eq!(report.shorting_items, 0, "shorts remain");
     assert_eq!(report.clearance_violations, 0, "clearance violations remain");
     assert_eq!(report.unconnected_items, 0, "unrouted nets remain");
+    assert_eq!(report.drc_errors, 0, "error-level DRC findings remain");
+    assert!(report.pass, "gate must pass: {report:?}");
 }
 
 #[test]
@@ -207,8 +229,14 @@ fn macropad_exports_front_assembly_without_sockets() {
         ferrite::pcb::write::append_via(&mut forms, via).unwrap();
     }
     std::fs::write(&board_path, ferrite::pcb::sexp::to_string(&forms)).unwrap();
+    let before = std::fs::read(&board_path).unwrap();
 
     ferrite::export::run_export(&board_path, &fab).unwrap();
+    assert_eq!(
+        before,
+        std::fs::read(&board_path).unwrap(),
+        "export must not rewrite the routed board"
+    );
     let bom = std::fs::read_to_string(fab.join("BOM.csv")).unwrap();
     let cpl = std::fs::read_to_string(fab.join("CPL.csv")).unwrap();
     assert!(bom.contains("U1") && bom.contains("C2040"), "{bom}");

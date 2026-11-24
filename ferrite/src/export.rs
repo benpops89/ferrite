@@ -195,12 +195,23 @@ pub fn run_export_with(
         crate::gate::find_kicad_cli()?.get_program().into()
     };
 
-    // A zone is only copper after KiCad fills it. Fill the board in place
-    // before plotting (the filled polygon is part of a manufacturable board).
+    // A zone is only copper after KiCad fills it. Fill a temporary copy so the
+    // source board is never rewritten by an export.
     let board_text = std::fs::read_to_string(board)?;
-    if board_text.contains("(zone") {
-        let report = out_dir.join(format!(".fill-{}.json", std::process::id()));
-        let status = Command::new(&cli)
+    let mut export_board = board.to_path_buf();
+    let mut fill_dir: Option<PathBuf> = None;
+    if board_text.contains("(zone ") {
+        let dir = std::env::temp_dir().join(format!("ferrite-export-fill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        let name = board
+            .file_name()
+            .ok_or_else(|| Error::msg("board path has no file name"))?;
+        let filled = dir.join(name);
+        std::fs::copy(board, &filled)?;
+        let report = dir.join("fill.json");
+        // The DRC exit status is not the fill status; verify the polygon instead.
+        let _ = Command::new(&cli)
             .args([
                 "pcb",
                 "drc",
@@ -210,20 +221,22 @@ pub fn run_export_with(
                 "json",
                 "-o",
                 report.to_str().unwrap_or_default(),
-                board.to_str().unwrap_or_default(),
+                filled.to_str().unwrap_or_default(),
             ])
             .output()
             .map_err(|e| Error::msg(format!("failed to run kicad-cli: {e}")))?;
-        let _ = std::fs::remove_file(&report);
-        if !status.status.success() {
-            return Err(Error::msg(format!(
-                "kicad-cli zone fill failed: {}",
-                String::from_utf8_lossy(&status.stderr).trim()
-            )));
+        let filled_text = std::fs::read_to_string(&filled)?;
+        if !filled_text.contains("filled_polygon") {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(Error::msg(
+                "kicad-cli did not fill the board's zones; refusing to export bare copper",
+            ));
         }
+        export_board = filled;
+        fill_dir = Some(dir);
     }
 
-    for job in export_plan(board, out_dir) {
+    for job in export_plan(&export_board, out_dir) {
         let output = Command::new(&cli)
             .args(&job.args)
             .output()
@@ -239,9 +252,11 @@ pub fn run_export_with(
     }
 
     // KiCad 10 has no board-BOM subcommand; write JLCPCB's grouped BOM here.
-    let board_text = std::fs::read_to_string(board)?;
     let root = sexp::parse_one(&board_text)?;
     std::fs::write(out_dir.join("BOM.csv"), jlc_bom_csv(&bom_lines(&root)))?;
+    if let Some(dir) = fill_dir {
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     Ok(ExportReport {
         files: collect_files(out_dir)?,

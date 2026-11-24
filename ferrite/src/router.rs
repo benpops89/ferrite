@@ -1270,9 +1270,13 @@ fn fan_out_planes(
             else {
                 continue;
             };
-            let duplicate = vias
-                .iter()
-                .any(|v| v.net_id == *net_id && (v.at.0 - site.0).abs() < 0.05 && (v.at.1 - site.1).abs() < 0.05);
+            let duplicate = vias.iter().any(|v| {
+                if v.net_id != *net_id {
+                    return false;
+                }
+                let d = ((v.at.0 - site.0).powi(2) + (v.at.1 - site.1).powi(2)).sqrt();
+                d < via_via_keepout(*net_id, v.net_id, v.size, fine) - 1e-3
+            });
             if duplicate {
                 continue;
             }

@@ -347,6 +347,8 @@ fn instantiate(
                 }
                 out.push(Node::List(attr));
             }
+            // The footprint layer was already written above.
+            Some("layer") => {}
             // Drop library text; write real reference/value text instead.
             Some("fp_text") => {
                 match node.arg_atom(0) {

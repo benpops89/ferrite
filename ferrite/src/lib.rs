@@ -298,7 +298,7 @@ fn cmd_gate(input: &std::path::Path, json: bool) -> Result<()> {
 fn cmd_route(
     input: &std::path::Path,
     out: Option<&std::path::Path>,
-    layers: cli::Layers,
+    layers: Option<cli::Layers>,
     incremental: bool,
     only_net: Option<String>,
     no_ml: bool,
@@ -308,6 +308,11 @@ fn cmd_route(
     let text = std::fs::read_to_string(input)?;
     let mut forms = pcb::sexp::parse(&text)?;
     let mut board = pcb::model::parse_board(&forms)?;
+    let layers = layers.unwrap_or(if board.layers == 4 {
+        cli::Layers::Four
+    } else {
+        cli::Layers::Two
+    });
 
     let opts = router::RouteOptions {
         layers: if layers.count() == 4 {

@@ -56,8 +56,9 @@ pub enum Command {
         r#in: PathBuf,
         #[arg(long)]
         out: Option<PathBuf>,
-        #[arg(long, value_enum, default_value_t = Layers::Two)]
-        layers: Layers,
+        /// Routing layers; defaults to the board's own layer count.
+        #[arg(long, value_enum)]
+        layers: Option<Layers>,
         /// Route only the requested nets on top of existing copper.
         #[arg(long)]
         incremental: bool,

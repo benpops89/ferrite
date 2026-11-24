@@ -27,7 +27,9 @@ power pin, the QSPI bus, USB, crystal, reset and boot buttons are wired.
 - **Routing.** `ferrite route --staged` (or `router::route_staged`) ties GND to
   the plane, then routes one net at a time: QSPI, USB, crystal, keys, LED/RUN/
   BOOTSEL, then 3V3/5V/1V1/CC. Each step sees the previous copper. The default
-  single-pass router is unchanged.
+  single-pass strategy (largest net first) is unchanged; the macropad
+  re-baseline moved two benchmark nets because paste apertures are no longer
+  routing obstacles and drill keep-outs carry a small rounding margin.
 - **Board.** 4 layers, 50 × 90 mm. In1.Cu is a solid GND plane; signals route
   on F.Cu, In2.Cu and B.Cu. Three 1u keys in a vertical column at 19.05 mm
   pitch, centres at (25.0, 30.0), (25.0, 49.05), (25.0, 68.10). USB-C centred

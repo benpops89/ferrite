@@ -526,3 +526,26 @@ fn copper_stays_clear_of_the_board_edge() {
         }
     }
 }
+
+#[test]
+fn plane_vias_keep_hole_clearance_between_themselves() {
+    let mut b = two_pin_board();
+    b.nets.push(Net { id: 2, name: "GND".into() });
+    b.footprints.push(Footprint {
+        reference: "C1".into(), at: (10.0, 10.0), rot: 0.0,
+        pads: vec![pad_with_size("1", 2, (10.0, 10.0), (0.2, 0.2), &["F.Cu"])],
+        courtyard: None, dnp: false,
+    });
+    b.footprints.push(Footprint {
+        reference: "C2".into(), at: (10.5, 10.0), rot: 0.0,
+        pads: vec![pad_with_size("1", 2, (10.5, 10.0), (0.2, 0.2), &["F.Cu"])],
+        courtyard: None, dnp: false,
+    });
+    let mut o = opts();
+    o.layers = Layers::Four;
+    let report = route(&mut b, &o, None).unwrap();
+    assert_eq!(
+        report.plane_vias, 1,
+        "two ground pads 0.5 mm apart cannot both host a via: {report:?}"
+    );
+}

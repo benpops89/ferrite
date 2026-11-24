@@ -200,8 +200,8 @@ fn parse_layer_count(root: &Node) -> u8 {
     };
     let mut count = 0u8;
     for entry in layers.args() {
-        // (0 "F.Cu" signal) / (31 "B.Cu" signal)
-        let Some(name) = entry.arg_atom(1) else { continue };
+        // (0 "F.Cu" signal) / (31 "B.Cu" signal); the head is the layer number.
+        let Some(name) = entry.arg_atom(0) else { continue };
         let is_copper = name == "F.Cu" || name == "B.Cu" || name.ends_with(".Cu");
         if is_copper {
             count += 1;
