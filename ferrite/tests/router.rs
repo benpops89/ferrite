@@ -10,6 +10,7 @@ fn pad(number: &str, net_id: i32, pos: (f64, f64)) -> Pad {
         offset: (0.0, 0.0),
         size: (1.0, 1.0),
         layers: vec!["F.Cu".into()],
+        drilled: false,
     }
 }
 

@@ -34,6 +34,10 @@ pub struct Pad {
     pub offset: (f64, f64),
     pub size: (f64, f64),
     pub layers: Vec<String>,
+    /// True for `thru_hole` and `np_thru_hole` pads: they carry a drill, so
+    /// KiCad checks copper against them with the board's hole clearance rather
+    /// than the trace clearance.
+    pub drilled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -353,6 +357,10 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
             })
             .unwrap_or_default();
         let net_id = pad_node.find("net").and_then(|n| n.arg_i64(0)).unwrap_or(0) as i32;
+        let drilled = matches!(
+            pad_node.arg_atom(1),
+            Some("thru_hole") | Some("np_thru_hole")
+        );
         pads.push(Pad {
             number,
             net_id,
@@ -360,6 +368,7 @@ fn parse_footprint(node: &Node) -> Result<Footprint> {
             offset: rel,
             size,
             layers,
+            drilled,
         });
     }
 

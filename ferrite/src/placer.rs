@@ -536,6 +536,7 @@ mod tests {
                     offset: (0.0, 0.0),
                     size: (0.5, 0.5),
                     layers: vec!["F.Cu".into()],
+                    drilled: false,
                 }],
                 courtyard: None,
                 dnp: false,

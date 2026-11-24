@@ -136,6 +136,14 @@
       "package": "SMD3225-4P",
       "basic": true,
       "footprint": "footprints/crystal_3225.kicad_mod"
+    },
+    {
+      "name": "stm32f072cbt6",
+      "lcsc": "C81720",
+      "value": "STM32F072CBT6",
+      "package": "LQFP-48(7x7)",
+      "basic": false,
+      "footprint": "footprints/stm32f072_lqfp48.kicad_mod"
     }
   ]
 }
