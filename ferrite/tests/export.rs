@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use ferrite::export::{bom_lines, export_plan, jlc_bom_csv, BomLine, FabJob};
+use ferrite::export::{bom_lines, export_plan, fab_readme, jlc_bom_csv, BomLine, FabJob};
 use ferrite::pcb::sexp;
 
 fn board() -> PathBuf {
@@ -108,4 +108,18 @@ fn cpl_is_front_only_and_skips_dnp() {
     assert!(pos.args.iter().any(|a| a == "--side"));
     assert!(pos.args.iter().any(|a| a == "front"));
     assert!(pos.args.iter().any(|a| a == "--exclude-dnp"));
+}
+
+#[test]
+fn fab_readme_does_not_assert_a_surface_finish() {
+    // The finish is chosen in the order form, not by the board file: claiming
+    // HASL in the package README contradicted the macropad's spec (which calls
+    // for ENIG on 0.2 mm USB-C pad gaps) and shipped inside the order zip.
+    let text = fab_readme("board.kicad_pcb", 60.0, 70.0, 4);
+    assert!(
+        !text.contains("HASL"),
+        "README still names a surface finish:\n{text}"
+    );
+    assert!(text.contains("surface finish"), "README should point at the order form");
+    assert!(text.contains("60.00 x 70.00 mm"), "README should carry the outline");
 }
