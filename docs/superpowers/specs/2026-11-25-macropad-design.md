@@ -55,8 +55,10 @@ power pin, the QSPI bus, USB, crystal, reset and boot buttons are wired.
   - XIN 20 / XOUT 21 + 12 MHz crystal, 33 pF load caps, 1 kΩ XOUT series
   - GPIO0/1/2 (2/3/4) → keys
   - BOOTSEL: 1 kΩ + button from QSPI_SS to GND
-- **USB-C.** VBUS → 5V, CC1/CC2 → 5.1 kΩ to GND, D+/D− → 27 Ω → RP2040,
-  shield pads → GND. No ESD array in v1 (recorded risk).
+- **USB-C.** VBUS → 5V, CC1/CC2 → 5.1 kΩ to GND, both D+ pads (A6/B6) and
+  both D− pads (A7/B7) → 27 Ω → RP2040, shield pads → GND. The LED footprint
+  is upstream KiCad, where pad 1 is the cathode: `D1.1` → GND, `D1.2` → LED_A.
+  No ESD array in v1 (recorded risk).
 - **Power.** `XC6206P332MR-G` (SOT-23-3, 200 mA) from 5V to 3V3; 1 µF in/out.
   100 nF at every RP2040 supply pin group, flash, and 3V3 header; 1 µF bulk
   on 3V3 and 5V. 3V3 power LED + 1 kΩ.
