@@ -136,3 +136,19 @@ fn lookup_accepts_the_bare_digit_form() {
     assert_eq!(bare.lcsc, "C701341");
     assert_eq!(bare.snapshot_stock, Some(4820));
 }
+
+#[test]
+fn macropad_passives_are_in_the_bin() {
+    let bin = ferrite::parts_bin::load_bin(Path::new("parts")).unwrap();
+    for (name, lcsc) in [
+        ("res-0603-27r", "C25190"),
+        ("res-0402-5k1", "C25905"),
+        ("res-0402-1k", "C11702"),
+        ("cap-0402-1u", "C52923"),
+        ("cap-0402-33p", "C1562"),
+    ] {
+        let p = bin.get(name).unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(p.lcsc, lcsc);
+        assert!(!p.value.is_empty() && !p.package.is_empty());
+    }
+}

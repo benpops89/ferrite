@@ -64,6 +64,46 @@
       "package": "SMD,3x2.5mm",
       "basic": false,
       "footprint": "footprints/sw_tactile.kicad_mod"
+    },
+    {
+      "name": "res-0603-27r",
+      "lcsc": "C25190",
+      "value": "27",
+      "package": "0603",
+      "basic": false,
+      "footprint": "footprints/r_0603.kicad_mod"
+    },
+    {
+      "name": "res-0402-5k1",
+      "lcsc": "C25905",
+      "value": "5.1k",
+      "package": "0402",
+      "basic": true,
+      "footprint": "footprints/r_0402.kicad_mod"
+    },
+    {
+      "name": "res-0402-1k",
+      "lcsc": "C11702",
+      "value": "1k",
+      "package": "0402",
+      "basic": true,
+      "footprint": "footprints/r_0402.kicad_mod"
+    },
+    {
+      "name": "cap-0402-1u",
+      "lcsc": "C52923",
+      "value": "1uF",
+      "package": "0402",
+      "basic": true,
+      "footprint": "footprints/c_0402.kicad_mod"
+    },
+    {
+      "name": "cap-0402-33p",
+      "lcsc": "C1562",
+      "value": "33pF",
+      "package": "0402",
+      "basic": true,
+      "footprint": "footprints/c_0402.kicad_mod"
     }
   ]
 }
