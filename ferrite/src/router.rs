@@ -33,6 +33,10 @@ pub const PLANE_VIA_DRILL_MM: f64 = 0.3;
 pub const MAX_ITERS: usize = 15;
 /// Copper must stay at least this far inside Edge.Cuts.
 pub const EDGE_CLEARANCE_MM: f64 = 0.3;
+/// KiCad's board-setup hole clearance: copper to the edge of a drill, measured
+/// from the drill wall. Larger than the default trace clearance, and the rule
+/// that governs drill-only (no-net) pads.
+pub const HOLE_CLEARANCE_MM: f64 = 0.25;
 
 /// Track width for a net.
 fn track_width(net_id: i32, fine: &HashSet<i32>) -> f64 {
@@ -60,12 +64,30 @@ fn track_keepout(net_id: i32, foreign_net: i32, foreign_width: f64, fine: &HashS
 }
 
 /// Keep-out around a foreign pad's copper edge for a new track on `net_id`.
-fn pad_keepout(net_id: i32, foreign_net: i32, fine: &HashSet<i32>) -> f64 {
+fn pad_keepout(net_id: i32, foreign_net: i32, drilled: bool, fine: &HashSet<i32>) -> f64 {
     // A little extra around drill-only (no-net) pads: the grid can round a
     // track centreline to within half a cell of the true keep-out, and KiCad's
     // hole clearance is measured from the drill edge.
     let margin = if foreign_net == 0 { 0.02 } else { 0.0 };
-    clearance_between(net_id, foreign_net, fine) + track_width(net_id, fine) / 2.0 + margin
+    drill_clearance(net_id, foreign_net, drilled, fine) + track_width(net_id, fine) / 2.0 + margin
+}
+
+/// Clearance to a foreign pad, taking KiCad's hole rule into account.
+///
+/// A pad with a drill and no net is drill-only in practice (the NPTH switch and
+/// connector holes `ferrite new` emits). KiCad checks copper against those with
+/// the board's hole clearance, measured from the drill wall, which is coarser
+/// than the trace clearance, so the larger of the two wins. A copper pad with
+/// no net (an unconnected connector pin) keeps ordinary trace clearance. Using trace clearance alone leaves tracks a few
+/// hundredths of a millimetre too close and DRC fails on a board that routed
+/// with no unrouted nets.
+fn drill_clearance(net_id: i32, foreign_net: i32, drilled: bool, fine: &HashSet<i32>) -> f64 {
+    let trace = clearance_between(net_id, foreign_net, fine);
+    if drilled && foreign_net == 0 {
+        trace.max(HOLE_CLEARANCE_MM)
+    } else {
+        trace
+    }
 }
 
 /// Keep-out around a foreign via's centre for a new track on `net_id`.
@@ -81,9 +103,9 @@ fn via_to_track_keepout(net_id: i32, foreign_net: i32, foreign_width: f64, fine:
 }
 
 /// Keep-out around a foreign pad's edge for a new via on `net_id`.
-fn via_pad_keepout(net_id: i32, foreign_net: i32, fine: &HashSet<i32>) -> f64 {
+fn via_pad_keepout(net_id: i32, foreign_net: i32, drilled: bool, fine: &HashSet<i32>) -> f64 {
     let margin = if foreign_net == 0 { 0.02 } else { 0.0 };
-    clearance_between(net_id, foreign_net, fine) + VIA_MM / 2.0 + margin
+    drill_clearance(net_id, foreign_net, drilled, fine) + VIA_MM / 2.0 + margin
 }
 
 /// Centre-to-centre keep-out between a new via and a foreign via.
@@ -391,7 +413,7 @@ fn stub_is_clear(
                     continue;
                 }
                 if point_rect_distance(p, pad_rect(pad, fp.rot))
-                    < pad_keepout(net_id, pad.net_id, fine) - EPS
+                    < pad_keepout(net_id, pad.net_id, pad.drilled, fine) - EPS
                 {
                     return false;
                 }
@@ -692,7 +714,7 @@ fn build_blocked(
                 &mut blocked,
                 pad_rect(pad, fp.rot),
                 &pad_layer_indices(pad, layers),
-                pad_keepout(net_id, pad.net_id, fine),
+                pad_keepout(net_id, pad.net_id, pad.drilled, fine),
             );
         }
     }
@@ -737,7 +759,7 @@ fn build_via_blocked(
             grid.paint_rect_cells(
                 &mut blocked,
                 pad_rect(pad, fp.rot),
-                via_pad_keepout(net_id, pad.net_id, fine),
+                via_pad_keepout(net_id, pad.net_id, pad.drilled, fine),
             );
         }
     }
@@ -901,7 +923,7 @@ fn endpoint_via_fits(
                 continue;
             }
             if point_rect_distance(at, pad_rect(pad, fp.rot))
-                < via_pad_keepout(net_id, pad.net_id, fine) - EPS
+                < via_pad_keepout(net_id, pad.net_id, pad.drilled, fine) - EPS
             {
                 return false;
             }
@@ -1013,7 +1035,7 @@ fn track_on_layer_is_clear(
                     continue;
                 }
                 if point_rect_distance(p, pad_rect(pad, fp.rot))
-                    < pad_keepout(net_id, pad.net_id, fine) - EPS
+                    < pad_keepout(net_id, pad.net_id, pad.drilled, fine) - EPS
                 {
                     return false;
                 }
@@ -1445,7 +1467,7 @@ fn pad_escape_radius(board: &Board, at: (f64, f64), net_id: i32, fine: &HashSet<
         .iter()
         .flat_map(|fp| fp.pads.iter())
         .filter(|p| (p.pos.0 - at.0).abs() < 1e-6 && (p.pos.1 - at.1).abs() < 1e-6)
-        .map(|p| p.size.0.max(p.size.1) / 2.0 + pad_keepout(net_id, p.net_id, fine))
+        .map(|p| p.size.0.max(p.size.1) / 2.0 + pad_keepout(net_id, p.net_id, p.drilled, fine))
         .fold(0.0, f64::max)
 }
 
@@ -2082,7 +2104,8 @@ pub fn path_to_copper(
 mod tests {
     use super::{
         clearance_between, endpoint_via_fits, endpoint_via_site, pad_keepout, track_keepout,
-        track_width, Grid, CLEARANCE_MM, FINE_CLEARANCE_MM, FINE_TRACK_MM, TRACK_MM,
+        track_width, via_pad_keepout, Grid, CLEARANCE_MM, FINE_CLEARANCE_MM, FINE_TRACK_MM,
+        HOLE_CLEARANCE_MM, TRACK_MM, VIA_MM,
     };
     use std::collections::HashSet;
 
@@ -2093,9 +2116,45 @@ mod tests {
         // clearance; a track needs only 0.3 mm from a pad's copper edge.
         assert!((track_keepout(2, 2, TRACK_MM, &fine) - 0.4).abs() < 1e-9);
         assert!(
-            (pad_keepout(2, 2, &fine) - 0.3).abs() < 1e-9,
+            (pad_keepout(2, 2, false, &fine) - 0.3).abs() < 1e-9,
             "pad inflation {}",
-            pad_keepout(2, 2, &fine)
+            pad_keepout(2, 2, false, &fine)
+        );
+    }
+
+    #[test]
+    fn drill_only_pads_keep_kicads_hole_clearance() {
+        // `ferrite new` emits switch and connector holes as pads with no net.
+        // KiCad checks copper against those with the board's *hole* clearance
+        // (0.25 mm), which is larger than the trace clearance the router uses,
+        // so the keepout has to take the larger of the two. The macropad's K4
+        // net came out 0.235 mm from a switch hole and failed DRC.
+        let fine = HashSet::new();
+        assert!(
+            pad_keepout(2, 0, true, &fine) >= HOLE_CLEARANCE_MM + track_width(2, &fine) / 2.0,
+            "netted pad keepout {} is under the hole clearance",
+            pad_keepout(2, 0, true, &fine)
+        );
+        assert!(
+            via_pad_keepout(2, 0, true, &fine) >= HOLE_CLEARANCE_MM + VIA_MM / 2.0,
+            "via keepout {} is under the hole clearance",
+            via_pad_keepout(2, 0, true, &fine)
+        );
+        // Fine nets neck down for trace clearance, never below the hole rule.
+        let mut f = HashSet::new();
+        f.insert(1);
+        assert!(
+            pad_keepout(1, 0, true, &f) >= HOLE_CLEARANCE_MM + FINE_TRACK_MM / 2.0,
+            "fine net keepout {} is under the hole clearance",
+            pad_keepout(1, 0, true, &f)
+        );
+        // A copper pad with no net (an unused connector pin) has no hole, so it
+        // keeps ordinary trace clearance: inflating it would choke the USB-C
+        // pad row and cost routability on board 12.
+        assert!(
+            (pad_keepout(2, 0, false, &fine) - (CLEARANCE_MM + track_width(2, &fine) / 2.0 + 0.02)).abs() < 1e-9,
+            "unused copper pad keepout {}",
+            pad_keepout(2, 0, false, &fine)
         );
     }
 
@@ -2156,6 +2215,7 @@ mod tests {
                 offset: (0.0, 0.0),
                 size: (0.2, 0.2),
                 layers: vec!["F.Cu".into()],
+                drilled: false,
             }],
             courtyard: None,
             dnp: false,

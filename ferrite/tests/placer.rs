@@ -11,6 +11,7 @@ fn pad_with_size(number: &str, net_id: i32, pos: (f64, f64), size: (f64, f64), l
         offset: (0.0, 0.0),
         size,
         layers: layers.iter().map(|l| (*l).to_string()).collect(),
+        drilled: false,
     }
 }
 

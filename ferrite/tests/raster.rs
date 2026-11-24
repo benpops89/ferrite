@@ -20,6 +20,7 @@ fn board_with_pad_at(cx: f64, cy: f64) -> Board {
                 offset: (0.0, 0.0),
                 size: (2.0, 2.0),
                 layers: vec!["F.Cu".into()],
+                drilled: false,
             }],
             courtyard: None,
             dnp: false,
@@ -107,6 +108,7 @@ fn two_pad_board(net_id: i32, net_name: &str) -> Board {
         offset: (60.0, 60.0),
         size: (2.0, 2.0),
         layers: vec!["F.Cu".into()],
+        drilled: false,
     });
     b
 }
@@ -156,6 +158,7 @@ fn power_pair_board(layers: u8) -> Board {
             offset: (0.0, 0.0),
             size: (2.0, 2.0),
             layers: vec!["F.Cu".into()],
+            drilled: false,
         },
         Pad {
             number: "2".into(),
@@ -164,6 +167,7 @@ fn power_pair_board(layers: u8) -> Board {
             offset: (60.0, 60.0),
             size: (2.0, 2.0),
             layers: vec!["F.Cu".into()],
+            drilled: false,
         },
     ];
     b
