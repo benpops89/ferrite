@@ -21,13 +21,26 @@ power pin, the QSPI bus, USB, crystal, reset and boot buttons are wired.
   needed.
 - **Assembly side.** JLCPCB assembles the front (RP2040, USB-C, flash, LDO,
   crystal, passives). The three hotswap sockets are hand-soldered on the back;
-  they are marked `hand_solder` in the design and excluded from BOM/CPL. This
-  avoids needing full back-side assembly support in v1 while keeping the
-  socket pads (B.Cu) in the fabrication data.
-- **Board.** 2 layers, 45 × 90 mm. Three 1u keys in a vertical column at
-  19.05 mm pitch, centres at (22.5, 30.0), (22.5, 49.05), (22.5, 68.10).
-  USB-C centred on the top edge at (22.5, 8.0), opening at y = 0.
-  The key column is design-locked; the placer fills the side and end bands.
+  they are marked `hand_solder` in the design and excluded from BOM/CPL. The
+  socket pads are on B.Cu and the footprint stays on F.Cu (ai03 convention), so
+  the switch inserts from the front.
+- **Routing.** `ferrite route --staged` (or `router::route_staged`) ties GND to
+  the plane, then routes one net at a time: QSPI, USB, crystal, keys, LED/RUN/
+  BOOTSEL, then 3V3/5V/1V1/CC. Each step sees the previous copper. The default
+  single-pass router is unchanged.
+- **Board.** 4 layers, 50 × 90 mm. In1.Cu is a solid GND plane; signals route
+  on F.Cu, In2.Cu and B.Cu. Three 1u keys in a vertical column at 19.05 mm
+  pitch, centres at (25.0, 30.0), (25.0, 49.05), (25.0, 68.10). USB-C centred
+  on the top edge at (25.0, 8.0), opening at y = 0.
+  The design is a **fixed layout**: the key column, USB-C and the electronics
+  are placed and locked in `designs/macropad.json`. This is deliberate — the
+  placer still does not model fine-pitch escape lanes, and a fixed layout makes
+  the routing result reproducible.
+- **GND plane.** `compile` pours GND on In1.Cu; the router does not route GND.
+  Every ground pad gets a via (at its fanout stub tip where one exists) and a
+  short stub to the plane. `kicad-cli pcb drc --refill-zones` fills the pour;
+  `ferrite export` refills the board before plotting so the plane reaches the
+  gerbers.
 - **Keys direct-wired, no diodes, no matrix.** K1/K2/K3 to GPIO0/1/2 (pins
   2/3/4), other contact to GND; internal pull-ups, active-low. This is the
   parent spec's decision and remains valid for three keys.
@@ -78,23 +91,23 @@ Reused: `rp2040`, `usb-c-16p`, `res-0402-10k`, `cap-0402-100n`,
 Every pad of U1 is either on a net or explicitly no-connect (spare GPIOs);
 KiCad DRC unconnected is the gate, so spares stay unconnected by design.
 
-## Feature work this pulls in
+## Feature work this pulled in (shipped)
 
-1. **Design-level `hand_solder` flag** (parts and/or design entries) and
-   export support: omit from BOM/CPL, keep in fabrication data.
-2. **B.Cu pads in a front-side footprint** (ai03 convention). The placer,
-   router and DRC already read `pad.layers`; add a test that the compiled
-   macropad has the three sockets' pads on B.Cu and that `kicad-cli` loads it.
-3. **Hotswap footprint** committed to `ferrite/parts/footprints/` with its
-   datasheet/source note in `parts.json`; pad numbering 1/2 and mechanical
-   NPTH cut-outs (MX centre + two side legs) verified against the Kailh
-   drawing.
-4. **Generic parts-bin growth**: new resistor/capacitor values reuse the
-   existing footprints; `parts.json` entries carry value and package.
+1. **Design-level `hand_solder` flag** compiles to KiCad's `(attr … dnp)`;
+   BOM/CPL generation skips DNP parts.
+2. **Fixed-layout support**: `PartSpec.rot` plus the existing `lock`, and pad
+   angles rotate with the footprint at compile time.
+3. **Hotswap footprint** from ai03 `MX_V2` (MIT), pads 1/2 on B.Cu, NPTH MX
+   cut-outs, with a 19.05 mm placement courtyard.
+4. **Parts bin** grown with the LDO, flash, crystal, the hotswap socket and the
+   new passive values.
+5. **Zone generation** for the In1 GND plane, DNP-aware BOM/CPL export, and
+   `--refill-zones` in the DRC gate.
+6. **Staged routing** (`--staged`) as described above.
 
 ## Verification
 
-- `ferrite new → place → route → gate` on the macropad: 0 shorts /
+- `ferrite new → place → route --staged → gate` on the macropad: 0 shorts /
   0 clearance / 0 unconnected, no ignored tests.
 - `ferrite export`: gerbers, drill, BOM and CPL; check the sockets are absent
   from BOM/CPL and the front parts carry the right LCSC numbers.

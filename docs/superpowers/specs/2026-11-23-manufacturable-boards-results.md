@@ -1,9 +1,9 @@
 # Manufacturable Boards — Milestone 1 (Correctness) Results
 
 Date: 2026-11-23
-Status: Milestone 1 complete. Both A/B boards are fully routed and pass KiCad's
-DRC gate (0 shorts / 0 clearance / 0 unconnected). Milestone 2 (the real
-macropad) is not started.
+Status: Milestones 1 and 2 complete. Both A/B boards and the 3-key macropad are
+fully routed and pass KiCad's DRC gate (0 / 0 / 0); the macropad is exported for
+JLCPCB front assembly (`2026-11-25-macropad-results.md`).
 
 Spec: `2026-11-23-manufacturable-boards-design.md`
 Plan: `../plans/2026-11-23-manufacturable-boards.md`
@@ -131,13 +131,13 @@ Both baselines in `eval/routing/` were regenerated with the final binary,
 | --- | --- | --- | --- |
 | quick (12) | fully routed | 8 | 7 |
 | quick | unrouted nets | 14 | 42 |
-| quick | wirelength (mm) | 8054 | 6960 |
-| quick | p90 runtime | 2.3 s | 52.8 s |
+| quick | wirelength (mm) | 8054 | 6974 |
+| quick | p90 runtime | 2.3 s | 53.4 s |
 | quick | timeouts | 0 | 1 |
 | full (30) | fully routed | 17 | 13 |
-| full | unrouted nets | 54 | 294 |
-| full | wirelength (mm) | 44 568 | 38 264 |
-| full | p90 runtime | 49.6 s | 155.8 s |
+| full | unrouted nets | 54 | 296 |
+| full | wirelength (mm) | 44 568 | 38 177 |
+| full | p90 runtime | 49.6 s | 169.2 s |
 | full | timeouts | 0 | 4 |
 
 **Why completion changed.** The old router used a 0.2 mm pad inflation, which
@@ -145,7 +145,7 @@ routed copper that KiCad correctly flags (≈0.1 mm actual clearance), and its
 unpaint bug let paths run through foreign pads at fine pitch. Both are gone.
 Fine-pitch nets now route under the 0.15 mm Fine netclass, so the macropad
 stand-in completes. Neck-down plus the endpoint-via fallback recovered 15 nets
-on the quick suite (57 → 42 unrouted) and 104 on the full suite (398 → 294)
+on the quick suite (57 → 42 unrouted) and 102 on the full suite (398 → 296)
 versus the pre-neck-down correctness build. The remaining benchmark failures are dominated by dense
 boards, and by input artifacts ferrite does not model (see below).
 
@@ -156,7 +156,10 @@ manageable; per-board p90 is a routing-quality metric, not wall time.
 
 Both baselines here were regenerated after the endpoint-via site fallback. It
 recovered one fully-routed board on the quick suite (6 → 7) and two on the full
-suite (11 → 13), and cut 19 unrouted nets from the full suite (313 → 294).
+suite (11 → 13), and cut 17 unrouted nets from the full suite (313 → 296).
+A later re-baseline after the macropad router work (paste apertures are no
+longer obstacles, a 0.02 mm drill margin, same-net via dedupe) left completion
+unchanged and moved two nets.
 
 ### Reading the benchmark DRC counts
 
@@ -178,16 +181,17 @@ ferrite-generated boards (board-6, board-12, and the milestone-2 macropad).
 
 ## Follow-up
 
-1. **Milestone 2** — the real macropad: Kailh hotswap socket, MX switch, 3.3 V
-   regulator, SPI flash and 12 MHz crystal in the parts bin, then
-   `new` → `place` → `route` → `gate` → `export` → order.
+1. **Milestone 2 — done.** The 3-key macropad is routed, gated and exported;
+   see `2026-11-25-macropad-results.md`. It added a 4-layer GND plane (zones),
+   DNP-aware BOM/CPL, the hotswap socket and staged routing (`--staged`).
 2. **Escape-aware placement.** The placer does not yet know where a fine-pitch
    part's escape lanes and endpoint vias go, so auto-placement can park a
    passive on the only way out of a 0.4 mm-pitch pad (the original board-6
    failure). The board-6 fixture works around it with a fixed layout; the real
    macropad will want this modelled in the placer's cost.
-3. **Zone-aware routing.** Parse `(zone …)` copper pours as obstacles (or rip
-   and refill them) so benchmark DRC counts isolate the router's own copper.
+3. **Zone-aware benchmark routing.** Ferrite now *writes* a GND plane for its
+   own 4-layer boards, but still does not model third-party benchmark zones as
+   obstacles; those DRC counts remain whole-board counts.
 
 ## Verification
 
