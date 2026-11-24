@@ -234,8 +234,9 @@ ferrite route --in ../pcb/<board>/design/board.kicad_pcb \
 ferrite gate  --in ../pcb/<board>/design/board.kicad_pcb
 ```
 
-- `ferrite place` keeps design-locked footprints fixed. Use `--lock A,B` only
-  for extra refs, `--warm-start` to nudge from a layout you like.
+- `ferrite place` keeps design-locked footprints fixed and, by default, nudges
+  unlocked parts off fine-pitch escape lanes. Use `--lock A,B` only for extra
+  refs, `--warm-start` to nudge from a layout you like.
 - `--layers` is inferred from the board (4-layer designs route as 4 layers).
 - `--staged` is the dense-board strategy: tie GND to the plane, then route one
   net at a time (QSPI/USB, clocks, keys, then power). Use it for 4-layer boards

@@ -1,7 +1,18 @@
 use ferrite::ml::NoopModel;
-use ferrite::pcb::model::parse_board;
+use ferrite::pcb::model::{parse_board, Pad};
 use ferrite::pcb::sexp;
 use ferrite::placer::{anneal, PlaceOptions};
+
+fn pad_with_size(number: &str, net_id: i32, pos: (f64, f64), size: (f64, f64), layers: &[&str]) -> Pad {
+    Pad {
+        number: number.into(),
+        net_id,
+        pos,
+        offset: (0.0, 0.0),
+        size,
+        layers: layers.iter().map(|l| (*l).to_string()).collect(),
+    }
+}
 
 fn board() -> ferrite::pcb::model::Board {
     let text = std::fs::read_to_string("tests/fixtures/two-overlapping.kicad_pcb").unwrap();
@@ -79,4 +90,54 @@ fn parts_stay_inside_the_board() {
     for fp in &b.footprints {
         assert!(outline.contains(fp.at), "{} escaped to {:?}", fp.reference, fp.at);
     }
+}
+
+fn fine_pitch_board(locked: bool) -> ferrite::pcb::model::Board {
+    use ferrite::pcb::model::{Board, Footprint, Rect};
+    let pads = [10.0, 10.4, 10.8, 11.2]
+        .into_iter()
+        .enumerate()
+        .map(|(i, x)| {
+            let mut pad = pad_with_size(&format!("{}", i + 1), 1, (x, 10.0), (0.2, 0.5), &["F.Cu"]);
+            pad.offset = (x - 10.0, 0.0);
+            pad
+        })
+        .collect();
+    Board {
+        layers: 2,
+        outline: Some(Rect { x: 0.0, y: 0.0, w: 40.0, h: 30.0 }),
+        footprints: vec![
+            Footprint {
+                reference: "U1".into(), at: (10.0, 10.0), rot: 0.0, pads,
+                courtyard: None, dnp: false, locked: false,
+            },
+            Footprint {
+                reference: "R1".into(), at: (12.5, 10.0), rot: 0.0, pads: vec![],
+                courtyard: Some(Rect { x: -1.0, y: -1.0, w: 2.0, h: 2.0 }), dnp: false,
+                locked,
+            },
+        ],
+        ..Board::default()
+    }
+}
+
+#[test]
+fn escape_repair_moves_an_unlocked_blocker() {
+    let mut board = fine_pitch_board(false);
+    let moved = ferrite::placer::repair_escapes(&mut board);
+    assert!(moved >= 1, "blocker should have moved");
+    assert!(
+        board.footprints[1].at.0 > 12.6,
+        "R1 at {:?} still covers the fine-pitch lanes",
+        board.footprints[1].at
+    );
+}
+
+#[test]
+fn escape_repair_leaves_a_locked_blocker_alone() {
+    let mut board = fine_pitch_board(true);
+    let before = board.footprints[1].at;
+    let moved = ferrite::placer::repair_escapes(&mut board);
+    assert_eq!(moved, 0);
+    assert_eq!(board.footprints[1].at, before);
 }

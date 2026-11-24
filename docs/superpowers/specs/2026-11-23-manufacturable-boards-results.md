@@ -115,12 +115,14 @@ and the placer had parked `R1`/`R2` directly over the escape lanes: there was a
   both copper layers, then bridges to it instead of leaving a ratsnest. The
   search is bounded to 3 mm and checks every foreign pad, track and via on
   both layers.
-- **Deliberate board-6 layout.** The fixture now positions and locks its parts
-  (`eval/ab/board-6.json`), keeping passives off the QFN escape field. This is a
-  fixture fix, not a general solution: the placer still does not reserve
-  fine-pitch escape lanes, so auto-placement can still wall a pad in. Board-12
-  continues to exercise `place`; board-6 is the fixed-layout routing/gate
-  fixture.
+- **Escape-lane repair in the placer.** `ferrite place` now nudges an unlocked
+  part off a fine-pitch pad's escape lane: the lane is the stub reach plus room
+  for a via and a track, and only a legal move (inside the board, no overlap)
+  is accepted. On board-6 this moves `R1`/`R2` clear of the QFN and the board
+  passes with the original auto-placed fixture. The macropad still uses a fixed
+  layout because its key column is mechanical, not because the placer cannot
+  place it. The remaining board-6 failure at some seeds is ordinary congestion,
+  not a lane block.
 
 ## Benchmark re-baseline (with DRC counts)
 

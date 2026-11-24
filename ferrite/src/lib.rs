@@ -203,15 +203,17 @@ fn cmd_place(
             "hpwl_mm": report.hpwl_mm,
             "hotspot": report.hotspot,
             "max_displacement_mm": report.max_displacement_mm,
+            "escape_repairs": report.escape_repairs,
             "out": out.map(|p| p.display().to_string()),
         }))?);
     } else {
         println!(
-            "placed {} footprints: {} overlaps, {} edge overflows, HPWL {:.2} mm",
+            "placed {} footprints: {} overlaps, {} edge overflows, HPWL {:.2} mm, {} escape repairs",
             board.footprints.len(),
             report.overlaps,
             report.edge_overflows,
-            report.hpwl_mm
+            report.hpwl_mm,
+            report.escape_repairs
         );
     }
     Ok(())

@@ -10,7 +10,7 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::error::{Error, Result};
 use crate::ml::DensityModel;
-use crate::pcb::model::{Board, Footprint, Rect};
+use crate::pcb::model::{rotate, Board, Footprint, Rect};
 use crate::raster::board_to_input;
 
 /// Minimum gap kept between courtyards, in millimetres.
@@ -31,6 +31,8 @@ pub struct PlaceOptions {
     pub steps: usize,
     /// How often the density heatmap is recomputed, in SA steps.
     pub heat_period: usize,
+    /// Nudge parts off fine-pitch escape lanes after annealing.
+    pub repair_escapes: bool,
 }
 
 impl Default for PlaceOptions {
@@ -43,6 +45,7 @@ impl Default for PlaceOptions {
             no_ml: false,
             steps: 20_000,
             heat_period: 500,
+            repair_escapes: true,
         }
     }
 }
@@ -54,6 +57,8 @@ pub struct PlaceReport {
     pub hpwl_mm: f64,
     pub hotspot: f32,
     pub max_displacement_mm: f64,
+    /// Parts moved by the post-placement escape-lane repair.
+    pub escape_repairs: usize,
 }
 
 /// Measure a placement without changing it.
@@ -66,6 +71,7 @@ pub fn evaluate(board: &Board) -> PlaceReport {
         hpwl_mm: hpwl(board),
         hotspot: 0.0,
         max_displacement_mm: 0.0,
+        escape_repairs: 0,
     }
 }
 
@@ -238,7 +244,14 @@ pub fn anneal(
         board.footprints[index].reposition((*x, *y), *rot);
     }
 
+    let escape_repairs = if opts.repair_escapes {
+        repair_escapes(board)
+    } else {
+        0
+    };
+
     let mut report = evaluate(board);
+    report.escape_repairs = escape_repairs;
     report.hotspot = current_hotspot;
     report.max_displacement_mm = start
         .iter()
@@ -339,6 +352,134 @@ fn count_edge_overflow(boxes: &[Rect], outline: &Rect) -> usize {
                 || b.y + b.h > outline.y + outline.h
         })
         .count()
+}
+
+/// Push unlocked parts off the escape lanes of every fine-pitch pad.
+///
+/// A fine-pitch pad needs a clear corridor outward for its escape stub, a via,
+/// and a short track. The annealer has no model of that corridor; this pass
+/// moves the offending part outward along the lane until both are clear. Only
+/// unlocked parts move, and the move is rejected if it leaves the board or
+/// overlaps another footprint.
+pub fn repair_escapes(board: &mut Board) -> usize {
+    let Some(outline) = board.outline else {
+        return 0;
+    };
+    let mut moved = 0usize;
+    for _ in 0..3 {
+        let lanes: Vec<(usize, Rect, (f64, f64))> = board
+            .footprints
+            .iter()
+            .enumerate()
+            .flat_map(|(index, fp)| {
+                escape_lanes(fp)
+                    .into_iter()
+                    .map(move |(lane, dir)| (index, lane, dir))
+            })
+            .collect();
+        let mut changed = false;
+        for (owner, lane, dir) in lanes {
+            for index in 0..board.footprints.len() {
+                if index == owner {
+                    continue;
+                }
+                let bounds = board.footprints[index].bounds();
+                if !bounds.intersects(&lane) || board.footprints[index].locked {
+                    continue;
+                }
+                let base = if dir.0 > 0.5 {
+                    lane.x + lane.w - bounds.x + 0.2
+                } else if dir.0 < -0.5 {
+                    bounds.x + bounds.w - lane.x + 0.2
+                } else if dir.1 > 0.5 {
+                    lane.y + lane.h - bounds.y + 0.2
+                } else {
+                    bounds.y + bounds.h - lane.y + 0.2
+                };
+                for extra in [0.0, 0.3, 0.6] {
+                    let delta = base + extra;
+                    let at = (
+                        board.footprints[index].at.0 + dir.0 * delta,
+                        board.footprints[index].at.1 + dir.1 * delta,
+                    );
+                    let mut candidate = board.footprints[index].clone();
+                    candidate.reposition(at, candidate.rot);
+                    let candidate_bounds = candidate.bounds();
+                    if !inside(candidate_bounds, outline) || candidate_bounds.intersects(&lane) {
+                        continue;
+                    }
+                    if (0..board.footprints.len()).any(|other| {
+                        other != index
+                            && candidate_bounds.intersects(&board.footprints[other].bounds())
+                    }) {
+                        continue;
+                    }
+                    let rot = board.footprints[index].rot;
+                    board.footprints[index].reposition(at, rot);
+                    moved += 1;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    moved
+}
+
+fn escape_lanes(fp: &Footprint) -> Vec<(Rect, (f64, f64))> {
+    if !fp.is_fine_pitch() {
+        return Vec::new();
+    }
+    let mut lanes = Vec::new();
+    for pad in &fp.pads {
+        if pad.number.is_empty()
+            || pad.net_id == 0
+            || pad.size.0.min(pad.size.1) > 0.22
+        {
+            continue;
+        }
+        let radial = (pad.pos.0 - fp.at.0, pad.pos.1 - fp.at.1);
+        let axes = [rotate((1.0, 0.0), fp.rot), rotate((0.0, 1.0), fp.rot)];
+        let pick = axes
+            .iter()
+            .max_by(|a, b| {
+                let da = (a.0 * radial.0 + a.1 * radial.1).abs();
+                let db = (b.0 * radial.0 + b.1 * radial.1).abs();
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .copied()
+            .unwrap_or(axes[0]);
+        let dot = pick.0 * radial.0 + pick.1 * radial.1;
+        let sign = if dot >= 0.0 { 1.0 } else { -1.0 };
+        let dir = (pick.0 * sign, pick.1 * sign);
+        let reach = pad.size.0.max(pad.size.1) / 2.0 + 0.35 + 0.4;
+        let end = (pad.pos.0 + dir.0 * reach, pad.pos.1 + dir.1 * reach);
+        let half = 0.4;
+        let min_x = pad.pos.0.min(end.0) - half;
+        let min_y = pad.pos.1.min(end.1) - half;
+        let max_x = pad.pos.0.max(end.0) + half;
+        let max_y = pad.pos.1.max(end.1) + half;
+        lanes.push((
+            Rect {
+                x: min_x,
+                y: min_y,
+                w: max_x - min_x,
+                h: max_y - min_y,
+            },
+            dir,
+        ));
+    }
+    lanes
+}
+
+fn inside(rect: Rect, outline: Rect) -> bool {
+    rect.x >= outline.x
+        && rect.y >= outline.y
+        && rect.x + rect.w <= outline.x + outline.w
+        && rect.y + rect.h <= outline.y + outline.h
 }
 
 /// Half-perimeter wirelength over nets with at least two pads.
