@@ -94,3 +94,14 @@ fn hand_soldered_parts_compile_to_dnp() {
     let j1 = board.footprints.iter().find(|f| f.reference == "J1").unwrap();
     assert!(!j1.dnp);
 }
+
+#[test]
+fn board_defines_the_fabrication_layers() {
+    let out = compile_ok();
+    for layer in ["F.Mask", "B.Mask", "F.Paste", "B.Paste", "F.SilkS", "B.SilkS"] {
+        assert!(
+            out.board_text.contains(layer),
+            "board must declare {layer} so gerbers include it"
+        );
+    }
+}

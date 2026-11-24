@@ -52,8 +52,11 @@ pass.
 
 ## Export
 
-`ferrite export` writes gerbers, Excellon drill, `BOM.csv` and `CPL.csv`.
-Verified on the routed board:
+`ferrite export` writes gerbers (copper, mask, silk, edge), Excellon drill,
+`BOM.csv`, a JLCPCB-template `CPL.csv`, a `README.md`, and a dated
+`*-fab-YYYY-MM-DD.zip` containing the fab set. The CPL uses
+`Designator,Val,Package,Mid X,Mid Y,Layer,Rotation` with Y up from the board's
+bottom-left and `Top` for the front side. Verified on the routed board:
 
 - `macropad-In1_Cu.g1` contains the filled plane (`G36` region).
 - `BOM.csv` groups 29 front parts by value/footprint/LCSC, e.g.
@@ -65,9 +68,8 @@ Verified on the routed board:
 
 1. **PCB:** 4 layers, 50 × 90 mm, 1.6 mm, HASL, JLCPCB default stackup.
 2. **Assembly:** front side only, 29 SMT parts, LCSC numbers from `BOM.csv`.
-   Upload `BOM.csv` and `CPL.csv` together; map the CPL columns to JLCPCB's
-   `Designator,Val,Package,Mid X,Mid Y,Layer,Rotation` and check every
-   rotation in the placement preview.
+   Upload the dated fab zip; the CPL already uses JLCPCB's columns and Y-up
+   coordinates. Check every rotation in the placement preview.
 3. **Sockets:** order 3 × Kailh `CPG151101S11` (C2803348) as a separate line and
    hand-solder them on the back. They are DNP in the design on purpose.
 4. **Switches/keycaps:** 3 × MX-compatible switches and 1u keycaps are

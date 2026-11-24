@@ -244,6 +244,42 @@ fn macropad_exports_front_assembly_without_sockets() {
         assert!(!bom.contains(socket), "{socket} must be hand-soldered, not in BOM");
         assert!(!cpl.contains(socket), "{socket} must be hand-soldered, not in CPL");
     }
+    assert!(
+        cpl.starts_with("Designator,Val,Package,Mid X,Mid Y,Layer,Rotation\n"),
+        "CPL must use JLCPCB's template: {cpl}"
+    );
+    for row in cpl.lines().skip(1) {
+        let fields: Vec<&str> = row.split(',').collect();
+        assert!(fields.len() >= 7, "bad CPL row: {row}");
+        assert_eq!(fields[5], "Top", "front-only CPL: {row}");
+        assert!(
+            fields[4].parse::<f64>().unwrap() > 0.0,
+            "Mid Y must be positive from the board bottom: {row}"
+        );
+    }
+    for layer in ["macropad-F_Mask.gts", "macropad-B_Mask.gbs", "macropad-F_Cu.gtl"] {
+        assert!(fab.join(layer).exists(), "missing fabrication layer {layer}");
+    }
+    let readme = std::fs::read_to_string(fab.join("README.md")).unwrap();
+    assert!(readme.contains("front side only"), "{readme}");
+    let zip_path = std::fs::read_dir(&fab)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .find(|p| p.extension().and_then(|e| e.to_str()) == Some("zip"))
+        .expect("export must write a fab zip");
+    let file = std::fs::File::open(&zip_path).unwrap();
+    let archive = zip::ZipArchive::new(file).unwrap();
+    let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+    for wanted in ["BOM.csv", "CPL.csv", "F_Cu.gtl", "F_Mask.gts"] {
+        assert!(
+            names.iter().any(|n| n.ends_with(wanted)),
+            "zip missing {wanted}: {names:?}"
+        );
+    }
+    assert!(
+        names.iter().any(|n| n.ends_with(".drl")),
+        "zip missing the drill file: {names:?}"
+    );
     let in1 = std::fs::read_to_string(fab.join("macropad-In1_Cu.g1")).unwrap();
     assert!(in1.contains("G36"), "In1 plane must be filled in the gerber");
     let _ = std::fs::remove_dir_all(&dir);

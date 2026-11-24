@@ -27,6 +27,7 @@ rand_chacha = "0.3"
 dialoguer = "0.11"
 dirs = "5"
 ureq = { version = "2", default-features = false, features = ["tls"] }
+zip = { version = "0.5", default-features = false, features = ["deflate"] }
 tract-onnx = "0.21"
 
 [features]

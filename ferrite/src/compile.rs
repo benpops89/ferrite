@@ -52,8 +52,24 @@ pub fn compile(design: &Design, bin: &PartsBin) -> Result<CompiledBoard> {
         layers.push(layer("2", "In2.Cu", "power"));
     }
     layers.push(layer("31", "B.Cu", "signal"));
+    layers.push(layer("32", "B.Adhes", "user"));
+    layers.push(layer("33", "F.Adhes", "user"));
+    layers.push(layer("34", "B.Paste", "user"));
+    layers.push(layer("35", "F.Paste", "user"));
+    layers.push(layer("36", "B.SilkS", "user"));
     layers.push(layer("37", "F.SilkS", "user"));
+    layers.push(layer("38", "B.Mask", "user"));
+    layers.push(layer("39", "F.Mask", "user"));
+    layers.push(layer("40", "Dwgs.User", "user"));
+    layers.push(layer("41", "Cmts.User", "user"));
+    layers.push(layer("42", "Eco1.User", "user"));
+    layers.push(layer("43", "Eco2.User", "user"));
     layers.push(layer("44", "Edge.Cuts", "user"));
+    layers.push(layer("45", "Margin", "user"));
+    layers.push(layer("46", "B.CrtYd", "user"));
+    layers.push(layer("47", "F.CrtYd", "user"));
+    layers.push(layer("48", "B.Fab", "user"));
+    layers.push(layer("49", "F.Fab", "user"));
     items.push(Node::List(layers));
 
     items.push(Node::List(vec![
