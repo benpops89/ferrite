@@ -104,4 +104,8 @@ fn board_defines_the_fabrication_layers() {
             "board must declare {layer} so gerbers include it"
         );
     }
+    assert!(
+        out.board_text.contains("(aux_axis_origin 0 30)"),
+        "drill/place origin must sit at the board's bottom-left"
+    );
 }

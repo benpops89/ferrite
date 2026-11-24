@@ -72,11 +72,18 @@ pub fn compile(design: &Design, bin: &PartsBin) -> Result<CompiledBoard> {
     layers.push(layer("49", "F.Fab", "user"));
     items.push(Node::List(layers));
 
+    // Put the drill/place origin at the board's bottom-left. Gerbers, drill
+    // and CPL all use it, so the assembly preview and the copper agree.
     items.push(Node::List(vec![
         Node::Atom("setup".into()),
         list(&[
             "pad_to_mask_clearance",
             if design.board.layers == 4 { "0.1" } else { "0" },
+        ]),
+        list(&[
+            "aux_axis_origin",
+            "0",
+            &fmt(design.board.height_mm),
         ]),
     ]));
 

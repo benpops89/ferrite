@@ -43,6 +43,7 @@ pub fn export_plan(board: &Path, out_dir: &Path) -> Vec<PlannedJob> {
                 "gerbers".into(),
                 "--output".into(),
                 format!("{out}/"),
+                "--use-drill-file-origin".into(),
                 board_arg.clone(),
             ],
         },
@@ -56,6 +57,8 @@ pub fn export_plan(board: &Path, out_dir: &Path) -> Vec<PlannedJob> {
                 format!("{out}/"),
                 "--format".into(),
                 "excellon".into(),
+                "--drill-origin".into(),
+                "plot".into(),
                 board_arg.clone(),
             ],
         },
@@ -71,6 +74,7 @@ pub fn export_plan(board: &Path, out_dir: &Path) -> Vec<PlannedJob> {
                 "csv".into(),
                 "--units".into(),
                 "mm".into(),
+                "--use-drill-file-origin".into(),
                 "--side".into(),
                 "front".into(),
                 "--exclude-dnp".into(),
@@ -169,7 +173,11 @@ fn csv_field(value: &str) -> String {
 }
 
 /// Rewrite KiCad's `pos` CSV as JLCPCB's CPL template.
-fn normalize_cpl(path: &Path, outline: crate::pcb::model::Rect) -> Result<()> {
+fn normalize_cpl(
+    path: &Path,
+    outline: crate::pcb::model::Rect,
+    aux: Option<(f64, f64)>,
+) -> Result<()> {
     let text = std::fs::read_to_string(path)?;
     let mut out = String::from("Designator,Val,Package,Mid X,Mid Y,Layer,Rotation\n");
     for line in text.lines().skip(1) {
@@ -180,10 +188,12 @@ fn normalize_cpl(path: &Path, outline: crate::pcb::model::Rect) -> Result<()> {
         let px: f64 = fields[3].parse().unwrap_or(0.0);
         let py: f64 = fields[4].parse().unwrap_or(0.0);
         let rot: f64 = fields[5].parse::<f64>().unwrap_or(0.0).rem_euclid(360.0);
-        let mid_x = px - outline.x;
-        // KiCad's position file is Y-up; JLCPCB's CPL is Y-up from the
-        // bottom-left, so the board height adds to the raw value.
-        let mid_y = outline.y + outline.h + py;
+        // With a drill/place origin, the position file is already in the
+        // board's bottom-left, Y-up frame. Without one, convert page coords.
+        let (mid_x, mid_y) = match aux {
+            Some(_) => (px, py),
+            None => (px - outline.x, outline.y + outline.h + py),
+        };
         let layer = if fields[6].eq_ignore_ascii_case("top") {
             "Top"
         } else {
@@ -423,7 +433,13 @@ pub fn run_export_with(
     });
     let cpl = out_dir.join("CPL.csv");
     if cpl.exists() {
-        normalize_cpl(&cpl, outline)?;
+        let aux = sexp::parse(&board_text)?
+            .iter()
+            .find(|n| n.head() == Some("kicad_pcb"))
+            .and_then(|root| root.find("setup"))
+            .and_then(|setup| setup.find("aux_axis_origin"))
+            .and_then(|a| Some((a.arg_f64(0)?, a.arg_f64(1)?)));
+        normalize_cpl(&cpl, outline, aux)?;
     }
     write_readme(out_dir, board, &parsed, outline)?;
     let zip = package_fab(out_dir, board, &parsed, outline)?;

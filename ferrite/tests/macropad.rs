@@ -228,6 +228,10 @@ fn macropad_exports_front_assembly_without_sockets() {
     for via in board.vias.iter().skip(existing_vias) {
         ferrite::pcb::write::append_via(&mut forms, via).unwrap();
     }
+    assert!(
+        compiled.board_text.contains("(aux_axis_origin 0 90)"),
+        "macropad drill/place origin must be bottom-left"
+    );
     std::fs::write(&board_path, ferrite::pcb::sexp::to_string(&forms)).unwrap();
     let before = std::fs::read(&board_path).unwrap();
 
@@ -257,6 +261,14 @@ fn macropad_exports_front_assembly_without_sockets() {
             "Mid Y must be positive from the board bottom: {row}"
         );
     }
+    let c1 = cpl
+        .lines()
+        .find(|l| l.starts_with("C1,"))
+        .expect("C1 in CPL");
+    assert!(
+        c1.contains(",15.0000,84.7000,"),
+        "C1 must sit 84.7 mm up from the bottom-left origin: {c1}"
+    );
     for layer in ["macropad-F_Mask.gts", "macropad-B_Mask.gbs", "macropad-F_Cu.gtl"] {
         assert!(fab.join(layer).exists(), "missing fabrication layer {layer}");
     }

@@ -29,6 +29,18 @@ fn gerber_and_drill_target_the_output_directory() {
 }
 
 #[test]
+fn export_plan_aligns_every_job_to_the_drill_origin() {
+    let jobs = export_plan(Path::new("board.kicad_pcb"), Path::new("/tmp/fab"));
+    let gerbers = jobs.iter().find(|j| j.kind == FabJob::Gerbers).unwrap();
+    assert!(gerbers.args.iter().any(|a| a == "--use-drill-file-origin"));
+    let drill = jobs.iter().find(|j| j.kind == FabJob::Drill).unwrap();
+    assert!(drill.args.iter().any(|a| a == "--drill-origin"));
+    assert!(drill.args.iter().any(|a| a == "plot"));
+    let pos = jobs.iter().find(|j| j.kind == FabJob::Position).unwrap();
+    assert!(pos.args.iter().any(|a| a == "--use-drill-file-origin"));
+}
+
+#[test]
 fn export_plan_has_no_bom_subcommand() {
     let jobs = export_plan(Path::new("board.kicad_pcb"), Path::new("/tmp/fab"));
     assert!(!jobs.iter().any(|j| j.args.iter().any(|a| a == "bom")));

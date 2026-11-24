@@ -54,15 +54,25 @@ pass.
 
 `ferrite export` writes gerbers (copper, mask, silk, edge), Excellon drill,
 `BOM.csv`, a JLCPCB-template `CPL.csv`, a `README.md`, and a dated
-`*-fab-YYYY-MM-DD.zip` containing the fab set. The CPL uses
-`Designator,Val,Package,Mid X,Mid Y,Layer,Rotation` with Y up from the board's
-bottom-left and `Top` for the front side. Verified on the routed board:
+`*-fab-YYYY-MM-DD.zip` containing the fab set. The board carries
+`(aux_axis_origin 0 <height>)`; gerbers, drill and CPL are all exported from
+that bottom-left origin, so the assembly preview and the copper share one
+frame. The CPL uses `Designator,Val,Package,Mid X,Mid Y,Layer,Rotation` with Y
+up and `Top` for the front side. Verified on the routed board:
 
 - `macropad-In1_Cu.g1` contains the filled plane (`G36` region).
 - `BOM.csv` groups 29 front parts by value/footprint/LCSC, e.g.
   `RP2040,U1,QFN-56-1EP_7x7mm_P0.4mm_EP3.2x3.2mm,C2040`.
 - `CPL.csv` has 29 rows and is front-only.
 - `K1`, `K2`, `K3` appear in neither BOM nor CPL.
+- The edge gerber spans X 0–50 mm and Y 0–90 mm; C1 is at `15.0000,84.7000`
+  in the CPL, the same frame.
+
+**Fixed during upload validation.** The first uploaded package had the gerbers
+in KiCad's page frame (Y −90…0) while the CPL was converted to a bottom-left
+frame (Y 0…90), so every part appeared 90 mm off in JLCPCB's preview. The board
+now writes a bottom-left `aux_axis_origin`, and gerbers, drill and position
+files all use it.
 
 ## Order checklist (first article)
 
