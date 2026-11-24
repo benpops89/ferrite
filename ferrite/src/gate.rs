@@ -108,6 +108,7 @@ pub fn drc_args(board: &Path, out: &Path) -> Vec<String> {
     vec![
         "pcb".into(),
         "drc".into(),
+        "--refill-zones".into(),
         "--format".into(),
         "json".into(),
         "-o".into(),

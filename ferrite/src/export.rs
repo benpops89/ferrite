@@ -195,6 +195,34 @@ pub fn run_export_with(
         crate::gate::find_kicad_cli()?.get_program().into()
     };
 
+    // A zone is only copper after KiCad fills it. Fill the board in place
+    // before plotting (the filled polygon is part of a manufacturable board).
+    let board_text = std::fs::read_to_string(board)?;
+    if board_text.contains("(zone") {
+        let report = out_dir.join(format!(".fill-{}.json", std::process::id()));
+        let status = Command::new(&cli)
+            .args([
+                "pcb",
+                "drc",
+                "--refill-zones",
+                "--save-board",
+                "--format",
+                "json",
+                "-o",
+                report.to_str().unwrap_or_default(),
+                board.to_str().unwrap_or_default(),
+            ])
+            .output()
+            .map_err(|e| Error::msg(format!("failed to run kicad-cli: {e}")))?;
+        let _ = std::fs::remove_file(&report);
+        if !status.status.success() {
+            return Err(Error::msg(format!(
+                "kicad-cli zone fill failed: {}",
+                String::from_utf8_lossy(&status.stderr).trim()
+            )));
+        }
+    }
+
     for job in export_plan(board, out_dir) {
         let output = Command::new(&cli)
             .args(&job.args)

@@ -189,9 +189,9 @@ fn through_hole_pad_blocks_every_layer() {
 }
 
 #[test]
-fn plus_5v_is_fanned_out_on_four_layers() {
+fn ground_is_fanned_out_on_four_layers() {
     let mut b = two_pin_board();
-    b.nets.push(Net { id: 2, name: "+5V".into() });
+    b.nets.push(Net { id: 2, name: "GND".into() });
     b.footprints[0].pads.push(pad("2", 2, (8.0, 12.0)));
     b.footprints[1].pads.push(pad("2", 2, (32.0, 22.0)));
     let mut o = opts();

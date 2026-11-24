@@ -58,7 +58,17 @@ fn dispatch(args: Cli) -> Result<()> {
             incremental,
             net,
             no_ml,
-        } => cmd_route(&r#in, out.as_deref(), layers, incremental, net, no_ml, args.json),
+            staged,
+        } => cmd_route(
+            &r#in,
+            out.as_deref(),
+            layers,
+            incremental,
+            net,
+            no_ml,
+            staged,
+            args.json,
+        ),
         Command::RouteSuite {
             manifest,
             baseline,
@@ -284,6 +294,7 @@ fn cmd_gate(input: &std::path::Path, json: bool) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn cmd_route(
     input: &std::path::Path,
     out: Option<&std::path::Path>,
@@ -291,6 +302,7 @@ fn cmd_route(
     incremental: bool,
     only_net: Option<String>,
     no_ml: bool,
+    staged: bool,
     json: bool,
 ) -> Result<()> {
     let text = std::fs::read_to_string(input)?;
@@ -312,11 +324,12 @@ fn cmd_route(
     let model = ml::load_model(no_ml)?;
     let existing_segments = board.segments.len();
     let existing_vias = board.vias.len();
-    let report = router::route(
-        &mut board,
-        &opts,
-        model.as_ref().map(|m| m as &dyn ml::DensityModel),
-    )?;
+    let model_ref = model.as_ref().map(|m| m as &dyn ml::DensityModel);
+    let report = if staged {
+        router::route_staged(&mut board, &opts, model_ref)?
+    } else {
+        router::route(&mut board, &opts, model_ref)?
+    };
 
     for seg in board.segments.iter().skip(existing_segments) {
         pcb::write::append_segment(&mut forms, seg)?;
@@ -337,6 +350,8 @@ fn cmd_route(
             "unrouted": report.unrouted.iter().map(|u| serde_json::json!({
                 "net": u.net,
                 "bottleneck": [u.bottleneck.0, u.bottleneck.1],
+                "failure": u.failure.label(),
+                "closest_h": u.closest_h,
             })).collect::<Vec<_>>(),
             "vias": report.vias,
             "plane_vias": report.plane_vias,

@@ -84,7 +84,7 @@ pub fn compile(design: &Design, bin: &PartsBin) -> Result<CompiledBoard> {
             .ok_or_else(|| Error::msg(format!("unknown bin entry `{}`", part.bin)))?;
         let (x, y) = part.at.unwrap_or(UNPLACED_START);
         let pad_nets = pad_net_map(design, &part.reference, &net_ids)?;
-        items.push(instantiate(part, bin_part, (x, y), &pad_nets)?);
+        items.push(instantiate(part, bin_part, (x, y), part.rotation(), &pad_nets)?);
     }
 
     // Board outline.
@@ -100,6 +100,47 @@ pub fn compile(design: &Design, bin: &PartsBin) -> Result<CompiledBoard> {
         list(&["fill", "none"]),
         list(&["layer", "Edge.Cuts"]),
     ]));
+
+    // GND is poured on In1.Cu; the router ties every ground pad to it with a
+    // via and a short stub (it does not route GND).
+    if design.board.layers == 4 {
+        if let Some(&gid) = net_ids.get("GND") {
+            let layer = "In1.Cu";
+            {
+                let inset = 0.5;
+                let (w, h) = (design.board.width_mm, design.board.height_mm);
+                items.push(Node::List(vec![
+                    Node::Atom("zone".into()),
+                    list(&["net", &gid.to_string()]),
+                    list(&["net_name", "GND"]),
+                    list(&["layer", layer]),
+                    list(&["hatch", "edge", "0.5"]),
+                    Node::List(vec![
+                        Node::Atom("connect_pads".into()),
+                        Node::Atom("yes".into()),
+                        list(&["clearance", "0.2"]),
+                    ]),
+                    list(&["min_thickness", "0.25"]),
+                    Node::List(vec![
+                        Node::Atom("fill".into()),
+                        Node::Atom("yes".into()),
+                        list(&["thermal_gap", "0.3"]),
+                        list(&["thermal_bridge_width", "0.3"]),
+                    ]),
+                    Node::List(vec![
+                        Node::Atom("polygon".into()),
+                        Node::List(vec![
+                            Node::Atom("pts".into()),
+                            xy("xy", inset, inset),
+                            xy("xy", w - inset, inset),
+                            xy("xy", w - inset, h - inset),
+                            xy("xy", inset, h - inset),
+                        ]),
+                    ]),
+                ]));
+            }
+        }
+    }
 
     // Neck-down exception: nets that touch fine-pitch footprints get a Fine
     // netclass with 0.15 mm track/clearance. The router uses the same
@@ -254,10 +295,12 @@ fn pad_geometry(node: &Node) -> Option<String> {
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn instantiate(
     part: &crate::design::PartSpec,
     bin_part: &BinPart,
     at: (f64, f64),
+    rot: f64,
     pad_nets: &BTreeMap<String, (i32, String)>,
 ) -> Result<Node> {
     let mut footprint = match &bin_part.footprint {
@@ -283,7 +326,7 @@ fn instantiate(
         Node::Atom("at".into()),
         Node::Atom(fmt(at.0)),
         Node::Atom(fmt(at.1)),
-        Node::Atom("0".into()),
+        Node::Atom(fmt(rot)),
     ]));
     for node in footprint.iter().skip(2) {
         match node.head() {
@@ -364,6 +407,30 @@ fn instantiate(
 
     if part.is_hand_soldered() && !out.iter().any(|n| n.head() == Some("attr")) {
         out.push(list(&["attr", "dnp"]));
+    }
+
+    // Pad angles are absolute board angles, so they rotate with the footprint
+    // while their offsets stay local.
+    if rot != 0.0 {
+        for node in out.iter_mut() {
+            let Node::List(items) = node else { continue };
+            if items.first().and_then(Node::atom) != Some("pad") {
+                continue;
+            }
+            let Some(index) = items.iter().position(|n| n.head() == Some("at")) else {
+                continue;
+            };
+            let at = &items[index];
+            let px = at.arg_f64(0).unwrap_or(0.0);
+            let py = at.arg_f64(1).unwrap_or(0.0);
+            let pa = at.arg_f64(2).unwrap_or(0.0);
+            items[index] = Node::List(vec![
+                Node::Atom("at".into()),
+                Node::Atom(fmt(px)),
+                Node::Atom(fmt(py)),
+                Node::Atom(fmt((pa + rot).rem_euclid(360.0))),
+            ]);
+        }
     }
 
     out.push(Node::List(vec![

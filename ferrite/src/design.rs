@@ -35,6 +35,9 @@ pub struct PartSpec {
     /// Assembled by hand after JLCPCB ships the board; excluded from BOM/CPL.
     #[serde(default)]
     pub hand_solder: Option<bool>,
+    /// Board rotation in degrees for a fixed layout (default 0).
+    #[serde(default)]
+    pub rot: Option<f64>,
 }
 
 impl PartSpec {
@@ -48,6 +51,10 @@ impl PartSpec {
 
     pub fn is_hand_soldered(&self) -> bool {
         self.hand_solder.unwrap_or(false)
+    }
+
+    pub fn rotation(&self) -> f64 {
+        self.rot.unwrap_or(0.0)
     }
 }
 

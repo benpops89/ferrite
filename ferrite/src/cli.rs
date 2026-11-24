@@ -66,6 +66,9 @@ pub enum Command {
         net: Option<String>,
         #[arg(long)]
         no_ml: bool,
+        /// Route one net at a time, long buses first, then local power.
+        #[arg(long)]
+        staged: bool,
     },
 
     /// Run a routing benchmark over a board manifest

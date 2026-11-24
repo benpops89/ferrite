@@ -1,160 +1,332 @@
 {
   "board": {
-    "width_mm": 45,
+    "width_mm": 50,
     "height_mm": 90,
-    "layers": 2
+    "layers": 4
   },
   "parts": [
     {
       "ref": "J1",
       "bin": "usb-c-16p",
       "at": {
-        "x": 22.5,
-        "y": 8
+        "x": 25.0,
+        "y": 8.0
       },
-      "lock": true
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "U1",
-      "bin": "rp2040"
+      "bin": "rp2040",
+      "at": {
+        "x": 42.0,
+        "y": 45.0
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "U2",
-      "bin": "flash-w25q128"
+      "bin": "flash-w25q128",
+      "at": {
+        "x": 38.0,
+        "y": 17.0
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "U3",
-      "bin": "ldo-xc6206-3v3"
+      "bin": "ldo-xc6206-3v3",
+      "at": {
+        "x": 9.0,
+        "y": 16.0
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "Y1",
-      "bin": "crystal-12mhz-3225"
+      "bin": "crystal-12mhz-3225",
+      "at": {
+        "x": 6.0,
+        "y": 20.0
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "K1",
       "bin": "hotswap-kailh-mx",
       "at": {
-        "x": 22.5,
+        "x": 25.0,
         "y": 30.0
       },
       "lock": true,
-      "hand_solder": true
+      "hand_solder": true,
+      "rot": 0.0
     },
     {
       "ref": "K2",
       "bin": "hotswap-kailh-mx",
       "at": {
-        "x": 22.5,
+        "x": 25.0,
         "y": 49.05
       },
       "lock": true,
-      "hand_solder": true
+      "hand_solder": true,
+      "rot": 0.0
     },
     {
       "ref": "K3",
       "bin": "hotswap-kailh-mx",
       "at": {
-        "x": 22.5,
+        "x": 25.0,
         "y": 68.1
       },
       "lock": true,
-      "hand_solder": true
+      "hand_solder": true,
+      "rot": 0.0
     },
     {
       "ref": "SW1",
-      "bin": "sw-tactile"
+      "bin": "sw-tactile",
+      "at": {
+        "x": 13.8,
+        "y": 50.0
+      },
+      "lock": true,
+      "rot": 270.0
     },
     {
       "ref": "SW2",
-      "bin": "sw-tactile"
+      "bin": "sw-tactile",
+      "at": {
+        "x": 30.9,
+        "y": 18.7
+      },
+      "lock": true,
+      "rot": 180.0
     },
     {
       "ref": "D1",
-      "bin": "led-0603-red"
+      "bin": "led-0603-red",
+      "at": {
+        "x": 36.1,
+        "y": 21.4
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "C1",
-      "bin": "cap-0402-1u"
+      "bin": "cap-0402-1u",
+      "at": {
+        "x": 15.0,
+        "y": 5.3
+      },
+      "lock": true,
+      "rot": 180.0
     },
     {
       "ref": "C2",
-      "bin": "cap-0402-1u"
+      "bin": "cap-0402-1u",
+      "at": {
+        "x": 12.0,
+        "y": 16.7
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "C3",
-      "bin": "cap-0402-1u"
+      "bin": "cap-0402-1u",
+      "at": {
+        "x": 42.8,
+        "y": 40.0
+      },
+      "lock": true,
+      "rot": 180
     },
     {
       "ref": "C4",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 21.8,
+        "y": 18.7
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "C5",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 8.6,
+        "y": 74.7
+      },
+      "lock": true,
+      "rot": 90.0
     },
     {
       "ref": "C6",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 10.0,
+        "y": 28.5
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "C7",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 13.8,
+        "y": 40.0
+      },
+      "lock": true,
+      "rot": 180.0
     },
     {
       "ref": "C8",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 35.7,
+        "y": 60.8
+      },
+      "lock": true,
+      "rot": 270.0
     },
     {
       "ref": "C9",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 14.6,
+        "y": 26.6
+      },
+      "lock": true,
+      "rot": 90.0
     },
     {
       "ref": "C10",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 28.1,
+        "y": 78.1
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "C11",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 9.0,
+        "y": 73.2
+      },
+      "lock": true,
+      "rot": 180.0
     },
     {
       "ref": "C12",
-      "bin": "cap-0402-100n"
+      "bin": "cap-0402-100n",
+      "at": {
+        "x": 36.7,
+        "y": 23.0
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "C13",
-      "bin": "cap-0402-33p"
+      "bin": "cap-0402-33p",
+      "at": {
+        "x": 12.1,
+        "y": 36.5
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "C14",
-      "bin": "cap-0402-33p"
+      "bin": "cap-0402-33p",
+      "at": {
+        "x": 11.3,
+        "y": 19.7
+      },
+      "lock": true,
+      "rot": 180.0
     },
     {
       "ref": "R1",
-      "bin": "res-0603-27r"
+      "bin": "res-0603-27r",
+      "at": {
+        "x": 36.8,
+        "y": 6.9
+      },
+      "lock": true,
+      "rot": 0.0
     },
     {
       "ref": "R2",
-      "bin": "res-0603-27r"
+      "bin": "res-0603-27r",
+      "at": {
+        "x": 40.2,
+        "y": 35.4
+      },
+      "lock": true,
+      "rot": 270.0
     },
     {
       "ref": "R3",
-      "bin": "res-0402-5k1"
+      "bin": "res-0402-5k1",
+      "at": {
+        "x": 18.6,
+        "y": 3.9
+      },
+      "lock": true,
+      "rot": 180.0
     },
     {
       "ref": "R4",
-      "bin": "res-0402-5k1"
+      "bin": "res-0402-5k1",
+      "at": {
+        "x": 26.9,
+        "y": 1.8
+      },
+      "lock": true,
+      "rot": 270.0
     },
     {
       "ref": "R5",
-      "bin": "res-0402-1k"
+      "bin": "res-0402-1k",
+      "at": {
+        "x": 35.0,
+        "y": 23.2
+      },
+      "lock": true,
+      "rot": 90.0
     },
     {
       "ref": "R6",
-      "bin": "res-0402-1k"
+      "bin": "res-0402-1k",
+      "at": {
+        "x": 14.9,
+        "y": 21.9
+      },
+      "lock": true,
+      "rot": 90.0
     },
     {
       "ref": "R7",
-      "bin": "res-0402-1k"
+      "bin": "res-0402-1k",
+      "at": {
+        "x": 15.0,
+        "y": 24.0
+      },
+      "lock": true,
+      "rot": 90.0
     }
   ],
   "nets": [

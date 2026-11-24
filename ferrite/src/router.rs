@@ -61,7 +61,11 @@ fn track_keepout(net_id: i32, foreign_net: i32, foreign_width: f64, fine: &HashS
 
 /// Keep-out around a foreign pad's copper edge for a new track on `net_id`.
 fn pad_keepout(net_id: i32, foreign_net: i32, fine: &HashSet<i32>) -> f64 {
-    clearance_between(net_id, foreign_net, fine) + track_width(net_id, fine) / 2.0
+    // A little extra around drill-only (no-net) pads: the grid can round a
+    // track centreline to within half a cell of the true keep-out, and KiCad's
+    // hole clearance is measured from the drill edge.
+    let margin = if foreign_net == 0 { 0.02 } else { 0.0 };
+    clearance_between(net_id, foreign_net, fine) + track_width(net_id, fine) / 2.0 + margin
 }
 
 /// Keep-out around a foreign via's centre for a new track on `net_id`.
@@ -78,7 +82,8 @@ fn via_to_track_keepout(net_id: i32, foreign_net: i32, foreign_width: f64, fine:
 
 /// Keep-out around a foreign pad's edge for a new via on `net_id`.
 fn via_pad_keepout(net_id: i32, foreign_net: i32, fine: &HashSet<i32>) -> f64 {
-    clearance_between(net_id, foreign_net, fine) + VIA_MM / 2.0
+    let margin = if foreign_net == 0 { 0.02 } else { 0.0 };
+    clearance_between(net_id, foreign_net, fine) + VIA_MM / 2.0 + margin
 }
 
 /// Centre-to-centre keep-out between a new via and a foreign via.
@@ -211,6 +216,69 @@ impl RouteReport {
     }
 }
 
+/// True when a pad has copper on some layer. Paste/mask-only pads are
+/// apertures, not obstacles.
+fn pad_has_copper(pad: &Pad) -> bool {
+    pad.layers
+        .iter()
+        .any(|l| l.as_str() == "*.Cu" || l.ends_with(".Cu"))
+}
+
+/// Route in stages: tie GND to the plane, then route one net at a time in
+/// priority order (long buses first), then a catch-all pass. Each call sees the
+/// copper committed by the previous one, which avoids the single-pass ordering
+/// trap where a local net blocks a bus.
+pub fn route_staged(
+    board: &mut Board,
+    opts: &RouteOptions,
+    model: Option<&dyn DensityModel>,
+) -> Result<RouteReport> {
+    let mut step = opts.clone();
+    let mut total = RouteReport::default();
+
+    step.incremental = false;
+    step.only_net = Some("GND".to_string());
+    merge_report(&mut total, route(board, &step, model)?);
+
+    step.incremental = true;
+    for net in STAGED_ORDER {
+        step.only_net = Some((*net).to_string());
+        merge_report(&mut total, route(board, &step, model)?);
+    }
+    step.only_net = None;
+    merge_report(&mut total, route(board, &step, model)?);
+    Ok(total)
+}
+
+fn merge_report(total: &mut RouteReport, next: RouteReport) {
+    total.routed += next.routed;
+    total.vias += next.vias;
+    total.plane_vias += next.plane_vias;
+    total.wirelength_mm += next.wirelength_mm;
+    total.passes = total.passes.max(next.passes);
+    total.rips += next.rips;
+    total.timed_out |= next.timed_out;
+    total.unrouted.extend(next.unrouted);
+    total.attempts.extend(next.attempts);
+}
+
+/// Merge same-net vias that landed within a fraction of a millimetre of each
+/// other (an endpoint via beside a path via), which KiCad reports as
+/// co-located holes.
+fn dedupe_vias(board: &mut Board) {
+    let mut kept: Vec<Via> = Vec::new();
+    for via in board.vias.drain(..) {
+        let duplicate = kept.iter().any(|k| {
+            k.net_id == via.net_id
+                && (k.at.0 - via.at.0).powi(2) + (k.at.1 - via.at.1).powi(2) < 0.09
+        });
+        if !duplicate {
+            kept.push(via);
+        }
+    }
+    board.vias = kept;
+}
+
 /// Distance from a point to a rectangle (zero when inside).
 fn point_rect_distance(p: (f64, f64), rect: Rect) -> f64 {
     let dx = (rect.x - p.0).max(p.0 - (rect.x + rect.w)).max(0.0);
@@ -319,7 +387,7 @@ fn stub_is_clear(
         let p = (start.0 + (end.0 - start.0) * t, start.1 + (end.1 - start.1) * t);
         for fp in &board.footprints {
             for pad in &fp.pads {
-                if pad.net_id == net_id {
+                if pad.net_id == net_id || !pad_has_copper(pad) {
                     continue;
                 }
                 if point_rect_distance(p, pad_rect(pad, fp.rot))
@@ -355,40 +423,16 @@ pub fn route(
     let grid = Grid::new(outline)?;
     let layers = layer_names(opts.layers);
     let fine = crate::pcb::model::fine_net_ids(board);
-    let mut plane_nets: HashSet<i32> = HashSet::new();
+    // 4-layer boards carry a solid GND plane on In1.Cu (written by `compile`).
+    // GND is not routed: every ground pad is tied to the plane with a via and a
+    // short stub, so it never competes with signals for routing channels.
+    let plane_nets: HashSet<i32> = board
+        .nets
+        .iter()
+        .filter(|n| is_ground_net(&n.name))
+        .map(|n| n.id)
+        .collect();
     let vias_before_fanout = board.vias.len();
-
-    // 4-layer plane fanout: put a via next to each GND/power pad, then exclude
-    // those nets from signal routing.
-    if opts.layers == Layers::Four {
-        for fp in &board.footprints {
-            for pad in &fp.pads {
-                let name = board
-                    .nets
-                    .iter()
-                    .find(|n| n.id == pad.net_id)
-                    .map(|n| n.name.as_str())
-                    .unwrap_or("");
-                if is_plane_net(name) {
-                    board.vias.push(Via {
-                        at: pad.pos,
-                        size: PLANE_VIA_MM,
-                        drill: PLANE_VIA_DRILL_MM,
-                        net_id: pad.net_id,
-                    });
-                    plane_nets.insert(pad.net_id);
-                }
-            }
-        }
-    }
-    let plane_vias = if opts.layers == Layers::Four {
-        board.vias[vias_before_fanout..]
-            .iter()
-            .filter(|v| plane_nets.contains(&v.net_id))
-            .count()
-    } else {
-        0
-    };
 
     // Heatmap, if a model is available.
     let heat: Option<Vec<f32>> = match (model, opts.no_ml) {
@@ -403,7 +447,7 @@ pub fn route(
     // Nets to route, largest first: hard nets get the channels while they exist.
     let mut jobs: Vec<NetJob> = Vec::new();
     for net in &board.nets {
-        if net.id == 0 || net.name.is_empty() || plane_nets.contains(&net.id) {
+        if net.id == 0 || net.name.is_empty() {
             continue;
         }
         if let Some(only) = &opts.only_net {
@@ -435,6 +479,13 @@ pub fn route(
     if !opts.incremental {
         fanout_fine_pads(board, &grid, &layers, &mut jobs, &fine);
     }
+    let plane_vias = if opts.layers == Layers::Four {
+        fan_out_planes(board, &grid, &layers, &fine, &jobs, &plane_nets);
+        jobs.retain(|(_, id, _)| !plane_nets.contains(id));
+        board.vias.len() - vias_before_fanout
+    } else {
+        0
+    };
     // Only copper added by this call may be ripped.
     let orig_segments = board.segments.len();
     let orig_vias = board.vias.len();
@@ -535,6 +586,8 @@ pub fn route(
             break;
         }
     }
+
+    dedupe_vias(board);
 
     // Assemble the report from the final board state.
     let mut report = RouteReport {
@@ -670,7 +723,7 @@ fn build_via_blocked(
     let mut blocked = HashSet::new();
     for fp in &board.footprints {
         for pad in &fp.pads {
-            if pad.net_id == net_id {
+            if pad.net_id == net_id || !pad_has_copper(pad) {
                 continue;
             }
             grid.paint_rect_cells(
@@ -836,7 +889,7 @@ fn endpoint_via_fits(
     const EPS: f64 = 1e-3;
     for fp in &board.footprints {
         for pad in &fp.pads {
-            if pad.net_id == net_id {
+            if pad.net_id == net_id || !pad_has_copper(pad) {
                 continue;
             }
             if point_rect_distance(at, pad_rect(pad, fp.rot))
@@ -945,7 +998,10 @@ fn track_on_layer_is_clear(
         let p = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
         for fp in &board.footprints {
             for pad in &fp.pads {
-                if pad.net_id == net_id || !pad_layer_indices(pad, layers).contains(&layer_index) {
+                if pad.net_id == net_id
+                    || !pad_has_copper(pad)
+                    || !pad_layer_indices(pad, layers).contains(&layer_index)
+                {
                     continue;
                 }
                 if point_rect_distance(p, pad_rect(pad, fp.rot))
@@ -1180,21 +1236,100 @@ fn stub(
 fn layer_names(layers: Layers) -> Vec<&'static str> {
     match layers {
         Layers::Two => vec!["F.Cu", "B.Cu"],
-        Layers::Four => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+        // In1.Cu is the GND plane; signals use the other three layers.
+        Layers::Four => vec!["F.Cu", "In2.Cu", "B.Cu"],
     }
 }
 
-fn is_plane_net(name: &str) -> bool {
-    let n = name.trim().trim_start_matches('+').to_ascii_uppercase();
+/// Tie every ground pad to the In1 plane with a via and a short stub.
+///
+/// Returns the number of vias added. Through-hole pads already carry copper on
+/// In1. Pads with a fine-pitch escape stub are tied at the stub tip.
+fn fan_out_planes(
+    board: &mut Board,
+    grid: &Grid,
+    layers: &[&str],
+    fine: &HashSet<i32>,
+    jobs: &[NetJob],
+    plane_nets: &HashSet<i32>,
+) {
+    let mut vias: Vec<Via> = Vec::new();
+    let mut segs: Vec<Segment> = Vec::new();
+    for (_, net_id, points) in jobs {
+        if !plane_nets.contains(net_id) {
+            continue;
+        }
+        for p in points {
+            if let Some((_, _, pad)) = find_pad(board, *p) {
+                if pad_layer_indices(pad, layers).len() == layers.len() {
+                    continue;
+                }
+            }
+            let layer = endpoint_layer(board, layers, *net_id, *p, 0);
+            let Some(site) = endpoint_via_site(board, grid, layers, *net_id, *p, layer, layer, fine)
+            else {
+                continue;
+            };
+            let duplicate = vias
+                .iter()
+                .any(|v| v.net_id == *net_id && (v.at.0 - site.0).abs() < 0.05 && (v.at.1 - site.1).abs() < 0.05);
+            if duplicate {
+                continue;
+            }
+            vias.push(Via {
+                at: site,
+                size: PLANE_VIA_MM,
+                drill: PLANE_VIA_DRILL_MM,
+                net_id: *net_id,
+            });
+            let width = track_width(*net_id, fine);
+            if let Some(seg) = stub_segment(*p, site, layers[layer as usize], *net_id, width) {
+                segs.push(seg);
+            }
+        }
+    }
+    board.segments.extend(segs);
+    board.vias.extend(vias);
+}
+
+fn stub_segment(
+    from: (f64, f64),
+    to: (f64, f64),
+    layer: &str,
+    net_id: i32,
+    width: f64,
+) -> Option<Segment> {
+    if (to.0 - from.0).abs() < 1e-6 && (to.1 - from.1).abs() < 1e-6 {
+        return None;
+    }
+    Some(Segment {
+        start: from,
+        end: to,
+        width,
+        layer: layer.to_string(),
+        net_id,
+    })
+}
+
+/// Priority for staged routing: long buses first, local power last.
+const STAGED_ORDER: &[&str] = &[
+    "QSPI_CS", "QSPI_SCLK", "QSPI_SD0", "QSPI_SD1", "QSPI_SD2", "QSPI_SD3", "USB_DP",
+    "USB_DP_MCU", "USB_DM", "USB_DM_MCU", "XIN", "XOUT", "XOUT_XTAL", "KEY1", "KEY2", "KEY3",
+    "LED_A", "RUN", "BOOTSEL", "3V3", "5V", "1V1", "CC1", "CC2",
+];
+
+fn staged_rank(net: &str) -> u8 {
+    STAGED_ORDER
+        .iter()
+        .position(|name| *name == net)
+        .unwrap_or(STAGED_ORDER.len()) as u8
+}
+
+fn is_ground_net(name: &str) -> bool {
     matches!(
-        n.as_str(),
+        name.trim().trim_start_matches('+').to_ascii_uppercase().as_str(),
         "GND" | "GNDA" | "AGND" | "DGND" | "GNDIO" | "GND_DET"
-    ) || n.starts_with("3V3")
-        || n.starts_with("5V")
-        || n.starts_with("VCC")
-        || n.starts_with("VDD")
-        || n.starts_with("VBAT")
-        || n.starts_with("VBUS")
+    )
 }
 
 /// Copper-layer indices a pad occupies, in the order of `layers`.
@@ -1208,7 +1343,11 @@ pub fn pad_layer_indices(pad: &Pad, layers: &[&str]) -> Vec<u8> {
         .iter()
         .filter(|l| l.as_str() == "*.Cu" || l.ends_with(".Cu"))
         .collect();
-    if copper.is_empty() || copper.iter().any(|l| l.as_str() == "*.Cu") {
+    if copper.is_empty()
+        || copper
+            .iter()
+            .any(|l| l.as_str() == "*.Cu" || l.as_str().contains('&'))
+    {
         return (0..layers.len() as u8).collect();
     }
     layers
@@ -1872,8 +2011,8 @@ pub fn path_to_copper(
 #[cfg(test)]
 mod tests {
     use super::{
-        clearance_between, endpoint_via_fits, endpoint_via_site, is_plane_net, pad_keepout,
-        track_keepout, track_width, Grid, CLEARANCE_MM, FINE_CLEARANCE_MM, FINE_TRACK_MM, TRACK_MM,
+        clearance_between, endpoint_via_fits, endpoint_via_site, pad_keepout, track_keepout,
+        track_width, Grid, CLEARANCE_MM, FINE_CLEARANCE_MM, FINE_TRACK_MM, TRACK_MM,
     };
     use std::collections::HashSet;
 
@@ -1962,15 +2101,6 @@ mod tests {
         assert!(endpoint_via_fits(&board, 1, site, &fine));
     }
 
-    #[test]
-    fn plane_names_are_normalised() {
-        for name in ["GND", "gnd", "GNDIO", "DGND", "+5V", "+3V3", "VCC", "VBAT"] {
-            assert!(is_plane_net(name), "{name} must be a plane");
-        }
-        for name in ["12V_PROT", "UART_TX", "Net-(D1-K)", ""] {
-            assert!(!is_plane_net(name), "{name} must not be a plane");
-        }
-    }
 }
 
 
