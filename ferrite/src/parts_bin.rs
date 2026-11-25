@@ -19,6 +19,9 @@ pub struct BinPart {
     pub value: String,
     pub package: String,
     pub basic: bool,
+    /// Not an orderable component (mounting holes, test points): no LCSC
+    /// number, no BOM or CPL line, excluded from pick-and-place by attribute.
+    pub mechanical: bool,
     /// Parsed `.kicad_mod` root node (`(module ...)`).
     pub footprint: Node,
 }
@@ -63,6 +66,9 @@ struct PartEntry {
     package: String,
     #[serde(default)]
     basic: bool,
+    /// A part with no orderable identity: mounting holes, test points.
+    #[serde(default)]
+    mechanical: bool,
     footprint: PathBuf,
 }
 
@@ -99,9 +105,10 @@ pub fn load_bin(dir: &Path) -> Result<PartsBin> {
                 entry.footprint.display()
             )));
         }
-        if entry.lcsc.trim().is_empty() {
+        if entry.lcsc.trim().is_empty() && !entry.mechanical {
             return Err(Error::msg(format!(
-                "part `{}` has no LCSC number",
+                "part `{}` has no LCSC number; mark it `\"mechanical\": true` if it is not an \
+                 orderable component (a mounting hole, a test point)",
                 entry.name
             )));
         }
@@ -112,6 +119,7 @@ pub fn load_bin(dir: &Path) -> Result<PartsBin> {
             value: entry.value,
             package: entry.package,
             basic: entry.basic,
+            mechanical: entry.mechanical,
             footprint,
         };
         if parts.insert(name.clone(), part).is_some() {

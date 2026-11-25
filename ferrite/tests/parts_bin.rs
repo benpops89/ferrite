@@ -39,3 +39,50 @@ fn missing_footprint_file_is_an_error() {
     let err = load_bin(&dir).unwrap_err().to_string();
     assert!(err.contains("gone.kicad_mod"), "got: {err}");
 }
+
+#[test]
+fn a_mechanical_part_may_have_no_lcsc() {
+    // Mounting holes are not orderable components: they have no LCSC number and
+    // no BOM line, but they still need a footprint in the bin.
+    let dir = std::env::temp_dir().join("ferrite-bin-mechanical");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("footprints")).unwrap();
+    std::fs::copy(
+        "tests/fixtures/bin/footprints/res_0402.kicad_mod",
+        dir.join("footprints/hole.kicad_mod"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("parts.json"),
+        r#"{"parts":[
+            {"name":"mounting-hole-m2","mechanical":true,"lcsc":"","value":"MountingHole","package":"2.2mm","basic":false,"footprint":"footprints/hole.kicad_mod"}
+        ]}"#,
+    )
+    .unwrap();
+
+    let bin = load_bin(&dir).unwrap();
+    let part = bin.get("mounting-hole-m2").unwrap();
+    assert!(part.mechanical);
+    assert!(part.lcsc.is_empty());
+}
+
+#[test]
+fn a_mechanical_part_is_still_allowed_an_lcsc() {
+    let dir = std::env::temp_dir().join("ferrite-bin-mechanical-lcsc");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("footprints")).unwrap();
+    std::fs::copy(
+        "tests/fixtures/bin/footprints/res_0402.kicad_mod",
+        dir.join("footprints/hole.kicad_mod"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("parts.json"),
+        r#"{"parts":[
+            {"name":"standoff","mechanical":true,"lcsc":"C1234","value":"Standoff","package":"M2","basic":false,"footprint":"footprints/hole.kicad_mod"}
+        ]}"#,
+    )
+    .unwrap();
+    let bin = load_bin(&dir).unwrap();
+    assert_eq!(bin.get("standoff").unwrap().lcsc, "C1234");
+}

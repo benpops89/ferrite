@@ -144,6 +144,15 @@
       "package": "LQFP-48(7x7)",
       "basic": false,
       "footprint": "footprints/stm32f072_lqfp48.kicad_mod"
+    },
+    {
+      "name": "mounting-hole-m2",
+      "lcsc": "",
+      "value": "MountingHole",
+      "package": "2.2mm",
+      "basic": false,
+      "mechanical": true,
+      "footprint": "footprints/mounting_hole_m2.kicad_mod"
     }
   ]
 }

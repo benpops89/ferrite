@@ -103,11 +103,13 @@ pub fn bom_lines(root: &Node) -> Vec<BomLine> {
 
     let mut groups: BTreeMap<(String, String, String), Vec<String>> = BTreeMap::new();
     for fp in root.find_all("footprint") {
-        if fp
-            .find_all("attr")
-            .iter()
-            .any(|a| a.args().iter().filter_map(Node::atom).any(|x| x == "dnp"))
-        {
+        let excluded = fp.find_all("attr").iter().any(|a| {
+            a.args()
+                .iter()
+                .filter_map(Node::atom)
+                .any(|x| x == "dnp" || x == "exclude_from_bom")
+        });
+        if excluded {
             continue;
         }
         let Some(reference) = property(fp, "Reference").or_else(|| fp_text(fp, "reference")) else {

@@ -12,6 +12,16 @@ fn seeded_bin_loads_and_validates() {
     let bin = bin();
     assert!(bin.len() >= 8, "expected at least 8 seeded parts, got {}", bin.len());
     for (name, part) in bin.iter() {
+        if part.mechanical {
+            // Mounting holes and test points are not orderable: no LCSC, and
+            // they must never reach a BOM.
+            assert!(
+                part.lcsc.is_empty() || part.lcsc.starts_with('C'),
+                "{name} mechanical LCSC looks wrong: {}",
+                part.lcsc
+            );
+            continue;
+        }
         assert!(!part.lcsc.is_empty(), "{name} has no LCSC number");
         assert!(part.lcsc.starts_with('C'), "{name} LCSC looks wrong: {}", part.lcsc);
         assert!(!part.value.is_empty(), "{name} has no value");
@@ -47,6 +57,11 @@ fn every_footprint_has_numbered_pads() {
             .iter()
             .filter_map(|p| p.arg_atom(0))
             .collect();
+        if part.mechanical {
+            // A mounting hole has one unnumbered drill, no netlist identity.
+            assert!(!pads.is_empty(), "{name} has no pads");
+            continue;
+        }
         assert!(!pads.is_empty(), "{name} has no pads");
         // Unnumbered pads are mechanical (shield tabs, mounting); they are
         // legal but can never appear in a netlist.

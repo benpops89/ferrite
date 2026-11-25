@@ -368,6 +368,13 @@ fn instantiate(
                 {
                     attr.push(Node::Atom("dnp".into()));
                 }
+                if bin_part.mechanical {
+                    // Nothing to populate, and no BOM line: `dnp` is what every
+                    // downstream consumer (BOM writer, CPL, `fab` check) keys on.
+                    push_attr(&mut attr, "dnp");
+                    push_attr(&mut attr, "exclude_from_bom");
+                    push_attr(&mut attr, "exclude_from_pos_files");
+                }
                 out.push(Node::List(attr));
             }
             // The footprint layer was already written above.
@@ -461,6 +468,20 @@ fn instantiate(
         }
     }
 
+    if bin_part.mechanical
+        && !out
+            .iter()
+            .any(|n| n.head() == Some("attr"))
+    {
+        // A mechanical part (mounting hole, test point) is not a component: keep
+        // it out of BOM and pick-and-place even if its footprint says nothing.
+        let mut attr = vec![Node::Atom("attr".into())];
+        push_attr(&mut attr, "dnp");
+        push_attr(&mut attr, "exclude_from_bom");
+        push_attr(&mut attr, "exclude_from_pos_files");
+        out.push(Node::List(attr));
+    }
+
     out.push(Node::List(vec![
         Node::Atom("property".into()),
         Node::Atom("LCSC".into()),
@@ -471,6 +492,13 @@ fn instantiate(
     ]));
 
     Ok(Node::List(out))
+}
+
+/// Add an `attr` atom once, keeping the list in KiCad's shape.
+fn push_attr(attr: &mut Vec<Node>, atom: &str) {
+    if !attr.iter().filter_map(Node::atom).any(|a| a == atom) {
+        attr.push(Node::Atom(atom.into()));
+    }
 }
 
 fn reference_text(part: &crate::design::PartSpec) -> Node {
