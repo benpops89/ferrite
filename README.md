@@ -233,4 +233,4 @@ cargo run --release -- route-suite --manifest ../eval/routing/clean.json \
 
 ## License
 
-MIT.
+MIT. See [`LICENSE`](./LICENSE).
